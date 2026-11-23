@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import StudentLayout from "@/features/student/components/StudentLayout";
 import { useEnrollments } from "@/hooks/useAcademy";
+import { usePortalMode } from "@/features/auth/hooks/useAuth";
 import {
   useGenerateCertificateMutation,
   useVerifyCertificateMutation,
@@ -27,6 +28,14 @@ import type {
 } from "@/features/rubric/types";
 
 const Certifications = () => {
+  const { user, canManageStaffActions, isInstructorView } = usePortalMode();
+  const isDirectorOrAdmin = Boolean(
+    canManageStaffActions ||
+    user?.globalRole === "ADMIN" ||
+    isInstructorView ||
+    user?.academyRole === "INSTRUCTOR"
+  );
+
   const { data: enrollments = [] } = useEnrollments();
   const cohortEnrollments = useMemo(
     () =>
@@ -104,7 +113,7 @@ const Certifications = () => {
                 State Completion Certificates
               </h1>
               <p className="text-xs text-[#64748b]">
-                Generate and verify official WABON NA completion certificates after completing all program gates.
+                View and verify official WABON Nursing Assistant completion certificates. Certificates are issued exclusively by the Program Director.
               </p>
             </div>
           </div>
@@ -116,87 +125,154 @@ const Certifications = () => {
           </Link>
         </div>
 
-        {/* Certificate Generation Card */}
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5 print:border-0 print:shadow-none">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 print:hidden">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700">
-                  Program Cohort
-                </Label>
-                <select
-                  value={activeCohortId}
-                  onChange={(e) => setSelectedCohortId(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-800"
-                >
-                  {cohortEnrollments.length === 0 ? (
-                    <option value="">No enrolled cohorts</option>
-                  ) : (
-                    cohortEnrollments.map((e: any) => {
-                      const cId = String(e.cohortId || e.cohort?.id);
-                      return (
-                        <option key={e.id || cId} value={cId}>
-                          {e.course?.title || `Course #${e.courseId}`} ·{" "}
-                          {e.cohort?.name || `Cohort #${cId}`}
-                        </option>
-                      );
-                    })
-                  )}
-                </select>
+        {/* Certificate Issuance or Student Status Card */}
+        {isDirectorOrAdmin ? (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-5 print:border-0 print:shadow-none">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-heading font-semibold text-slate-900">
+                  Program Director Issuance Portal (Staff Only)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Verify completed student gates and issue official state completion certificate on WABON form.
+                </p>
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700">
-                  Program Director (Optional)
-                </Label>
-                <Input
-                  value={directorName}
-                  onChange={(e) => setDirectorName(e.target.value)}
-                  placeholder="Director Name"
-                  className="h-9 text-xs border-[#E2E8F0]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700">
-                  Director RN License (Optional)
-                </Label>
-                <Input
-                  value={directorRnLicense}
-                  onChange={(e) => setDirectorRnLicense(e.target.value)}
-                  placeholder="e.g. RN60123456"
-                  className="h-9 text-xs border-[#E2E8F0]"
-                />
-              </div>
+              <Badge variant="outline" className="text-[10px] font-semibold bg-blue-50 text-blue-700 border-blue-200">
+                Director Authorization
+              </Badge>
             </div>
 
-            <Button
-              onClick={handleGenerate}
-              disabled={!activeCohortId || generateMutation.isPending}
-              className="bg-primary hover:bg-[#084B78] text-white font-medium h-9 text-xs"
-            >
-              {generateMutation.isPending ? (
-                <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-              ) : (
-                <Award className="w-4 h-4 mr-1.5" />
-              )}
-              Generate Certificate
-            </Button>
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 print:hidden">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-700">
+                    Program Cohort
+                  </Label>
+                  <select
+                    value={activeCohortId}
+                    onChange={(e) => setSelectedCohortId(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-800"
+                  >
+                    {cohortEnrollments.length === 0 ? (
+                      <option value="">No enrolled cohorts</option>
+                    ) : (
+                      cohortEnrollments.map((e: any) => {
+                        const cId = String(e.cohortId || e.cohort?.id);
+                        return (
+                          <option key={e.id || cId} value={cId}>
+                            {e.course?.title || `Course #${e.courseId}`} ·{" "}
+                            {e.cohort?.name || `Cohort #${cId}`}
+                          </option>
+                        );
+                      })
+                    )}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-700">
+                    Program Director
+                  </Label>
+                  <Input
+                    value={directorName}
+                    onChange={(e) => setDirectorName(e.target.value)}
+                    placeholder="Director Name"
+                    className="h-9 text-xs border-[#E2E8F0]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-700">
+                    Director RN License
+                  </Label>
+                  <Input
+                    value={directorRnLicense}
+                    onChange={(e) => setDirectorRnLicense(e.target.value)}
+                    placeholder="e.g. RN60123456"
+                    className="h-9 text-xs border-[#E2E8F0]"
+                  />
+                </div>
+              </div>
+
+              <Button
+                onClick={handleGenerate}
+                disabled={!activeCohortId || generateMutation.isPending}
+                className="bg-primary hover:bg-[#084B78] text-white font-medium h-9 text-xs"
+              >
+                {generateMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                ) : (
+                  <Award className="w-4 h-4 mr-1.5" />
+                )}
+                Issue Certificate
+              </Button>
+            </div>
+
+            {eligibilityError && (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2 print:hidden">
+                <div className="font-medium flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600" />
+                  Certificate Issuance Gate Not Met
+                </div>
+                <p>{eligibilityError}</p>
+                <div className="flex flex-wrap gap-3 pt-1 font-medium text-amber-800 underline">
+                  <Link to="/orientation">Check Orientation</Link>
+                  <Link to="/grades">Check Theory Grade (&ge; 80%)</Link>
+                  <Link to="/skills-lab">Check Skills Lab</Link>
+                  <Link to="/clinical">Check 40h Clinical Hours</Link>
+                </div>
+              </div>
+            )}
           </div>
-
-          {eligibilityError && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2 print:hidden">
-              <div className="font-medium flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 text-amber-600" />
-                Certificate Issuance Gate Not Met
+        ) : (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4 print:border-0 print:shadow-none">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/80 text-[#0A65A0] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
               </div>
-              <p>{eligibilityError}</p>
-              <div className="flex flex-wrap gap-3 pt-1 font-medium text-amber-800 underline">
-                <Link to="/orientation">Check Orientation</Link>
-                <Link to="/grades">Check Theory Grade (&ge; 80%)</Link>
-                <Link to="/skills-lab">Check Skills Lab</Link>
-                <Link to="/clinical">Check 40h Clinical Hours</Link>
+              <div className="space-y-1">
+                <h2 className="text-base font-heading font-semibold text-slate-900">
+                  Official WABON State Certificate Policy
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+                  Under Washington State Board of Nursing rules (WAC 246-841A), official completion certificates may only be issued by the approved Program Director once all curriculum requirements (35 hours theory, 33 hours skills lab, 40 hours clinical externship) are verified.
+                </p>
               </div>
             </div>
-          )}
+
+            {generatedCert ? (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-xs text-emerald-900">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="font-semibold">
+                    Official Certificate Issued: {generatedCert.certificateNumber}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => window.print()}
+                  className="h-8 text-xs font-semibold gap-1.5 bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print Credential
+                </Button>
+              </div>
+            ) : (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs text-slate-600">
+                <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-500" />
+                  Certificate Issuance Status: Pending Program Director Sign-Off
+                </div>
+                <p>
+                  Once all course requirements and clinical rotations are verified by faculty, your official WABON completion certificate will be issued by the Program Director and available here.
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1 font-medium text-[#0A65A0] underline">
+                  <Link to="/grades">View Theory Grades (&ge; 80%)</Link>
+                  <Link to="/skills-lab">View Skills Lab (22 Competencies)</Link>
+                  <Link to="/clinical">View Clinical Log (40 Hours)</Link>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
           {generatedCert && (
             <div className="border-2 border-slate-800 rounded-2xl p-6 md:p-8 bg-slate-50/40 space-y-6">
@@ -296,7 +372,6 @@ const Certifications = () => {
               </div>
             </div>
           )}
-        </div>
 
         {/* Quick Verification Lookup */}
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 space-y-4 print:hidden">

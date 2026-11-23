@@ -174,7 +174,20 @@ export const CNACompetencyMatrixPage: React.FC = () => {
 
   // Skills List from Backend
   const { data: apiSkills, isLoading: isSkillsLoading } = useSkillsList();
-  const allSkills: Skill[] = useMemo(() => apiSkills || [], [apiSkills]);
+  const allSkills: Skill[] = useMemo(() => {
+    const raw = apiSkills || [];
+    const seen = new Set<string>();
+    const unique: Skill[] = [];
+    raw.forEach((s) => {
+      const skillName = ((s as any).title || (s as any).name || "");
+      const key = `${s.skillNumber || ""}-${skillName.trim().toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(s);
+      }
+    });
+    return unique;
+  }, [apiSkills]);
 
   // Student Matrix from Backend
   const { data: matrixData } = useStudentSkillsMatrix(
@@ -425,7 +438,7 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                   Skills Lab &amp; Competency Matrix
                 </h1>
                 <p className="text-xs text-slate-500 font-medium">
-                  Mandatory hands-on competencies evaluated in person by an approved RN instructor
+                  Mandatory hands-on competencies evaluated in person by an approved RN or LPN instructor
                 </p>
               </div>
             </div>
@@ -774,7 +787,7 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                     {checkoff?.comments && (
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
                         <span className="text-[10px] font-semibold uppercase text-slate-500 block mb-0.5">
-                          RN Evaluator Feedback:
+                          Clinical Instructor Feedback:
                         </span>
                         <p className="text-xs text-slate-700 leading-relaxed font-normal">
                           {checkoff.comments}
@@ -846,14 +859,14 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                 Official Skills Lab Competency Record
               </h4>
               <p className="text-[11px] text-slate-500 font-medium">
-                Skills are evaluated in person by approved RN instructors; self-reporting is not permitted.
+                Skills are evaluated in person by approved RN or LPN instructors; self-reporting is not permitted.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-center">
             <span className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
-              Evaluator: {instructorCredential ? `RN ${user?.firstname || "Instructor"}` : "Approved RN Instructor"}
+              Evaluator: {instructorCredential ? `Instructor ${user?.firstname || "Faculty"}` : "Approved RN or LPN Instructor"}
             </span>
           </div>
         </div>
@@ -1093,12 +1106,12 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                 </div>
                 <div className="flex-1">
                   <label className="text-xs font-medium text-slate-600 block mb-1">
-                    RN Evaluator Attestation
+                    Evaluator Attestation
                   </label>
                   <Input
                     value={evaluatorSignature}
                     onChange={(e) => setEvaluatorSignature(e.target.value)}
-                    placeholder="RN Evaluator Name / License"
+                    placeholder="Approved Evaluator Name / License"
                     className="h-9 text-xs rounded-xl"
                   />
                 </div>

@@ -258,7 +258,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                   Clinical Training &amp; Rotations
                 </h1>
                 <p className="text-xs text-slate-500 font-medium">
-                  Direct resident care, partner facility rotations, and RN supervision under WAC 246-841A-440
+                  Direct resident care, partner facility rotations, and approved RN or LPN instructor supervision under WAC 246-841A-440
                 </p>
               </div>
             </div>
@@ -267,7 +267,7 @@ export const ClinicalTrainingPage: React.FC = () => {
           <div className="flex items-center gap-3 flex-wrap">
             <Button
               onClick={() => {
-                toast.info("Clinical rotation hours are scheduled directly with your RN instructor.");
+                toast.info("Clinical rotation hours are scheduled directly with your approved clinical instructor.");
               }}
               variant="outline"
               className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 font-medium text-xs h-9 rounded-xl shadow-xs px-4"
@@ -371,7 +371,7 @@ export const ClinicalTrainingPage: React.FC = () => {
             <p className="text-xs text-violet-100/90 font-medium">
               {isInstructorOrAuditor
                 ? "Active cohort roster"
-                : "10:1 Student-to-RN Ratio Max"}
+                : "10:1 Student-to-Instructor Ratio Max"}
             </p>
           </div>
         </div>
@@ -579,7 +579,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                         {/* Action Row */}
                         <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-[10px] text-slate-400 font-medium">
-                            RN Supervision Sign-off
+                            Approved Instructor Sign-off
                           </span>
                           {canManageStaffActions ? (
                             <Button
@@ -612,7 +612,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                       Verified Clinical Attendance History
                     </h3>
                     <p className="text-xs text-slate-500 font-medium">
-                      Direct patient care signed by your RN clinical evaluator
+                      Direct patient care signed by your approved RN or LPN clinical instructor
                     </p>
                   </div>
                   <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-800 border-emerald-200">
@@ -644,7 +644,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="text-center py-6 bg-slate-50 rounded-xl border border-slate-200/60 text-xs text-slate-500 font-medium">
-                    No clinical attendance verified yet. Your clinical shifts will appear here once recorded by your RN evaluator.
+                    No clinical attendance verified yet. Your clinical shifts will appear here once recorded by your approved clinical instructor.
                   </div>
                 )}
               </div>
@@ -704,7 +704,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                 <div className="flex items-center justify-between text-slate-700">
                   <span className="flex items-center gap-2">
                     <CheckCircle2 className={cn("w-3.5 h-3.5", (studentHoursData?.passedShifts || 0) > 0 ? "text-emerald-600" : "text-slate-300")} />
-                    RN Supervised Shifts
+                    Approved Instructor Supervision
                   </span>
                   <span className="font-semibold text-slate-900">
                     {studentHoursData?.passedShifts ?? studentHoursData?.shifts?.length ?? 0} signed
@@ -760,7 +760,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                 WABON WAC 246-841A-440 Standard
               </div>
               <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                Direct resident care must be supervised in person by an approved RN clinical instructor at a maximum <strong>10:1 student-to-instructor ratio</strong>. Self-reported or unsupervised hours are strictly void.
+                Direct resident care must be supervised in person by an approved RN or LPN clinical instructor at a maximum <strong>10:1 student-to-instructor ratio</strong>. Self-reported or unsupervised hours are strictly void.
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="text-[10px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
@@ -770,7 +770,7 @@ export const ClinicalTrainingPage: React.FC = () => {
                   ● 40 Hours Required
                 </span>
                 <span className="text-[10px] font-medium text-purple-800 bg-purple-50 border border-purple-200/80 px-2 py-0.5 rounded-full">
-                  ● RN Supervision
+                  ● Approved Instructor Supervision
                 </span>
               </div>
             </div>

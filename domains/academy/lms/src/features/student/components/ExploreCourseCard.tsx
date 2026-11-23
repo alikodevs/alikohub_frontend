@@ -91,15 +91,14 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
     0;
 
   const durationText = course.estimatedTime || "Self-paced";
-  const ratingValue = course.rating ? Number(course.rating).toFixed(1) : "4.8";
+  const hasValidRating = Boolean(course.rating && Number(course.rating) > 0);
+  const ratingValue = hasValidRating ? Number(course.rating).toFixed(1) : null;
 
   const courseLink = `/courses/${course.id}`;
 
   const isFreeCourse =
     course.isFree || course.price === 0 || course.price === null;
-  const isStateApproved =
-    course.stateApproved ||
-    (course.title && /WA\s|CNA|Nursing\sAssistant|State\sApproved/i.test(course.title));
+  const isStateApproved = Boolean(course.stateApproved);
 
   const priceOrBadgeLabel = isFreeCourse
     ? "Free"
@@ -175,10 +174,12 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
               {badgeConfig.label}
             </span>
 
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D97706]">
-              <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-              {ratingValue}
-            </span>
+            {hasValidRating && (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D97706]">
+                <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                {ratingValue}
+              </span>
+            )}
           </div>
 
           {/* Row 2: Course Title */}

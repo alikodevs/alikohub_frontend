@@ -272,17 +272,6 @@ export const CourseExplorer = () => {
                     Disciplines
                   </div>
                 </div>
-
-                <div className="h-8 w-px bg-white/15" />
-
-                <div className="space-y-0.5">
-                  <div className="text-xl sm:text-2xl font-bold font-heading text-white tracking-tight flex items-center gap-1">
-                    4.6<span className="text-amber-400">★</span>
-                  </div>
-                  <div className="text-[11px] font-medium text-slate-300">
-                    Avg rating
-                  </div>
-                </div>
               </div>
             </div>
           </div>

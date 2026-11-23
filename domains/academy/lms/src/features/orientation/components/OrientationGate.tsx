@@ -133,7 +133,7 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
   }
 
   // If orientation is NOT completed, block access and present the WABON requirement notice
-  if (status && !status.orientationCompleted) {
+  if (cohortId && (!status || !status.orientationCompleted)) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center space-y-6 shadow-2xl relative overflow-hidden">

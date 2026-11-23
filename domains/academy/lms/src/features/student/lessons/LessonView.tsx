@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   useCourseDetails,
@@ -169,6 +169,7 @@ const LmsLearn = () => {
   const [tabSwitchViolations, setTabSwitchViolations] = useState(0);
   const [examSessionId, setExamSessionId] = useState<string | number | null>(null);
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null);
+  const [watchedVideos, setWatchedVideos] = useState<Set<string | number>>(new Set());
   const [quizResults, setQuizResults] = useState<
     Record<string, { isCorrect: boolean; correctAnswer?: string }>
   >({});
@@ -698,8 +699,40 @@ const LmsLearn = () => {
     ? checkLessonCompleted(activeLessonId)
     : false;
 
+  const isLessonUnlocked = useCallback(
+    (targetLessonId: number | string) => {
+      if (isPrivilegedReviewer) return true;
+      const targetIndex = flatLessons.findIndex(
+        (l) => String(l.id) === String(targetLessonId),
+      );
+      if (targetIndex <= 0) return true;
+      for (let i = 0; i < targetIndex; i++) {
+        if (!checkLessonCompleted(flatLessons[i].id)) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [flatLessons, completedLessons, reportData, isPrivilegedReviewer],
+  );
+
+  const hasUnfinishedVideoInLesson = useMemo(() => {
+    if (isPrivilegedReviewer) return false;
+    if (!activeLesson?.contents || !Array.isArray(activeLesson.contents)) return false;
+    return activeLesson.contents.some(
+      (c: any) =>
+        c.type === "VIDEO" &&
+        !isContentCompleted(c.id) &&
+        !watchedVideos.has(c.id),
+    );
+  }, [activeLesson, completedContents, watchedVideos, isPrivilegedReviewer]);
+
   const handleMarkComplete = () => {
     if (isReadOnlyPreview || !course?.id) return;
+    if (hasUnfinishedVideoInLesson) {
+      toast.error("Please watch all video content before marking the lesson complete.");
+      return;
+    }
     if (activeLessonId) {
       const lessonKey = String(activeLessonId);
       if (
@@ -742,6 +775,10 @@ const LmsLearn = () => {
     if (targetIndex >= 0 && targetIndex < allItems.length - 1) {
       const nItem = allItems[targetIndex + 1];
       if (nItem) {
+        if (nItem.lessonId && nItem.lessonId !== activeLessonId && !isLessonUnlocked(nItem.lessonId)) {
+          toast.error("Please complete the current lesson before unlocking the next lesson.");
+          return;
+        }
         setActiveItemId(nItem.id);
         setActiveItemType(nItem.itemType);
         if (nItem.lessonId) {
@@ -760,6 +797,10 @@ const LmsLearn = () => {
     if (currentLessonIndex >= 0 && currentLessonIndex < flatLessons.length - 1) {
       const nLesson = flatLessons[currentLessonIndex + 1];
       if (nLesson) {
+        if (!isLessonUnlocked(nLesson.id)) {
+          toast.error("Please complete the current lesson before unlocking the next lesson.");
+          return;
+        }
         setActiveLessonId(nLesson.id);
         const lessonItems = allItems.filter((i) => i.lessonId === nLesson.id);
         if (lessonItems.length > 0) {
@@ -1508,7 +1549,12 @@ const LmsLearn = () => {
                   controls
                   controlsList="nodownload"
                   className="absolute inset-0 w-full h-full object-contain z-10 bg-slate-950"
-                  onEnded={() => handleMarkContentComplete(activeItem)}
+                  onEnded={() => {
+                    if (activeItem?.id) {
+                      setWatchedVideos((prev) => new Set(prev).add(activeItem.id));
+                    }
+                    handleMarkContentComplete(activeItem);
+                  }}
                 />
               )}
             </div>
@@ -1523,7 +1569,9 @@ const LmsLearn = () => {
                   </div>
                 ) : (
                   <span className="text-xs text-slate-500 font-medium">
-                    Watch video to complete or click to record completion
+                    {watchedVideos.has(activeItem?.id) || isPrivilegedReviewer
+                      ? "Video watched. Click to record completion."
+                      : "Please watch the video completely to record completion."}
                   </span>
                 )}
               </div>
@@ -1531,8 +1579,11 @@ const LmsLearn = () => {
                 <Button
                   size="sm"
                   onClick={() => handleMarkContentComplete(activeItem)}
-                  disabled={updateContentMutation.isPending}
-                  className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs"
+                  disabled={
+                    updateContentMutation.isPending ||
+                    (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer)
+                  }
+                  className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Check className="w-3.5 h-3.5" /> Mark as Completed
                 </Button>
@@ -2083,11 +2134,16 @@ const LmsLearn = () => {
                   {module.lessons?.map((lesson) => {
                     const isActiveLesson = activeLessonId === lesson.id;
                     const isFinished = checkLessonCompleted(lesson.id);
+                    const isUnlocked = isLessonUnlocked(lesson.id);
 
                     return (
                       <div key={lesson.id} className="space-y-1">
                         <button
                           onClick={() => {
+                            if (!isUnlocked) {
+                              toast.error("Please complete preceding lessons in order before opening this lesson.");
+                              return;
+                            }
                             setActiveLessonId(lesson.id);
                             const items = allItems.filter(
                               (i) => i.lessonId === lesson.id,
@@ -2097,13 +2153,16 @@ const LmsLearn = () => {
                               setActiveItemType(items[0].itemType);
                             }
                           }}
+                          disabled={!isUnlocked}
                           className={cn(
                             "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-medium transition-all",
                             isActiveLesson
                               ? "bg-[#FFF7ED] border border-[#FDBA74]/80 text-[#9A3412] font-semibold shadow-2xs"
                               : isFinished
                                 ? "text-slate-700 hover:bg-slate-50"
-                                : "text-slate-500 hover:bg-slate-50",
+                                : !isUnlocked
+                                  ? "text-slate-400 opacity-60 cursor-not-allowed hover:bg-transparent"
+                                  : "text-slate-500 hover:bg-slate-50",
                           )}
                         >
                           {isFinished ? (
@@ -2272,7 +2331,8 @@ const LmsLearn = () => {
                   disabled={
                     currentItemIndex === -1 ||
                     currentItemIndex === allItems.length - 1 ||
-                    activeItemType === "discussion"
+                    activeItemType === "discussion" ||
+                    Boolean(nextItem?.lessonId && nextItem.lessonId !== activeLessonId && !isLessonUnlocked(nextItem.lessonId))
                   }
                   onClick={handleNextItem}
                   className="h-9 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
@@ -2284,12 +2344,23 @@ const LmsLearn = () => {
               {activeItemType !== "quiz" && activeItemType !== "discussion" && !isReadOnlyPreview && (
                 <button
                   onClick={handleMarkComplete}
-                  disabled={isLessonCompleted || markCompleteMutation.isPending}
+                  disabled={
+                    isLessonCompleted ||
+                    markCompleteMutation.isPending ||
+                    hasUnfinishedVideoInLesson
+                  }
+                  title={
+                    hasUnfinishedVideoInLesson
+                      ? "Please watch all video content before marking the lesson complete"
+                      : undefined
+                  }
                   className={cn(
                     "h-9 px-4 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-all shadow-xs",
                     isLessonCompleted
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
-                      : "bg-[#F16A1C] hover:bg-[#D75812] text-white",
+                      : hasUnfinishedVideoInLesson
+                        ? "bg-slate-200 text-slate-500 cursor-not-allowed opacity-60"
+                        : "bg-[#F16A1C] hover:bg-[#D75812] text-white",
                   )}
                 >
                   {isLessonCompleted ? (

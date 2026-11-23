@@ -107,10 +107,18 @@ export const StudyGroupsPage: React.FC = () => {
   const isInstructorOrAuditor = isInstructorView;
 
   const { data: cohortsData, isLoading: isCohortsLoading } = useInstructorCohortsList(isInstructorView);
-  const cohorts = cohortsData || [];
+  const cohorts = useMemo(() => {
+    const list = cohortsData || [];
+    return list.filter((c: any) => c.id != null && !isNaN(Number(c.id)));
+  }, [cohortsData]);
+
   const [selectedCohortId, setSelectedCohortId] = useState<string>("");
-  const activeCohortId =
-    selectedCohortId || (cohorts.length > 0 ? String(cohorts[0].id) : "");
+  const activeCohortId = useMemo(() => {
+    if (selectedCohortId) return selectedCohortId;
+    if (cohorts.length === 0) return "";
+    const cna = cohorts.find((c: any) => /cna|nursing/i.test(c.name || ""));
+    return String((cna || cohorts[0]).id);
+  }, [selectedCohortId, cohorts]);
 
   const { data: groups, isLoading } = useCohortStudyGroups(activeCohortId);
 

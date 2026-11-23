@@ -243,7 +243,7 @@ const StudentGradesPage: React.FC = () => {
         status: "Pending Skills Lab",
         statusColor: "bg-amber-50 text-amber-700 border-amber-200",
         message:
-          "Theory scores are on track! Schedule your pending Hand Hygiene and Vital Signs checkoffs with your RN instructor.",
+          "Theory scores are on track! Schedule your pending Hand Hygiene and Vital Signs checkoffs with your approved clinical instructor.",
         ctaLabel: "View Skills Matrix",
         ctaLink: "/skills-lab",
       };
@@ -264,8 +264,8 @@ const StudentGradesPage: React.FC = () => {
       status: "Ready for Certification ✓",
       statusColor: "bg-emerald-50 text-emerald-700 border-emerald-200",
       message:
-        "All theory, skills lab, and clinical training requirements are completed! Generate your official certificate.",
-      ctaLabel: "Generate Certificate",
+        "All theory, skills lab, and clinical training requirements are completed! The Program Director will issue your official state completion certificate.",
+      ctaLabel: "View Credentials",
       ctaLink: "/certifications",
     };
   }, [summary, activeEnrollment]);

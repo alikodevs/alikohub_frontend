@@ -641,7 +641,7 @@ export const StudentProgress = () => {
                   Certifications
                 </h4>
                 <p className="text-xs text-[#5A6B8C] mt-0.5 truncate">
-                  Generate &amp; verify certificates
+                  View &amp; verify certificates
                 </p>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0A65A0] group-hover:translate-x-0.5 transition-all shrink-0" />

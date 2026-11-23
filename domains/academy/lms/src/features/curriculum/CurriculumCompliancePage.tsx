@@ -191,6 +191,11 @@ export const CurriculumCompliancePage: React.FC = () => {
     [modules]
   );
 
+  const alignmentPercentage = useMemo(
+    () => (totalUnitsCount > 0 ? Math.round((linkedReadingsCount / totalUnitsCount) * 100) : 0),
+    [totalUnitsCount, linkedReadingsCount]
+  );
+
   const availableTracks = useMemo(
     () => Array.from(new Set(modules.map((m) => m.track).filter(Boolean))),
     [modules]
@@ -428,17 +433,17 @@ export const CurriculumCompliancePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Tile 3: WAC 246-841 aligned */}
+          {/* Tile 3: Curriculum Alignment */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#059669] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5 text-[#059669]" />
             </div>
             <div>
               <div className="text-2xl font-heading font-semibold text-slate-900 leading-none">
-                100%
+                {alignmentPercentage}%
               </div>
               <div className="text-xs text-slate-500 font-medium mt-1">
-                {crosswalkData?.accreditationStandard ? `${crosswalkData.accreditationStandard} aligned` : "WAC 246-841 aligned"}
+                {totalUnitsCount > 0 ? `${linkedReadingsCount} of ${totalUnitsCount} lessons with readings` : "Curriculum aligned"}
               </div>
             </div>
           </div>

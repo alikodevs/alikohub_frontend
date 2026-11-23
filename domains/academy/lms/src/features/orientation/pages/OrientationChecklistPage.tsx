@@ -25,6 +25,7 @@ import {
   RefreshCw,
   Loader2,
   Play,
+  Clock,
   FileText,
   Check,
   Info,
@@ -329,19 +330,23 @@ export const OrientationChecklistPage: React.FC = () => {
                   Live kickoff: program overview, schedule, clinical expectations and instructor introductions.
                 </p>
 
-                {/* Checkbox Acknowledgment */}
-                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none group w-fit">
-                  <input
-                    type="checkbox"
-                    checked={attended || isCompleted}
-                    disabled={isCompleted || completeMutation.isPending}
-                    onChange={(e) => setAttended(e.target.checked)}
-                    className="rounded border-[#CBD5E1] text-[#2B5E9C] focus:ring-[#2B5E9C] w-4 h-4 cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-[#0F1B34] group-hover:text-primary transition-colors">
-                    I confirm attendance at orientation
-                  </span>
-                </label>
+                {/* Instructor Attendance Verification Record */}
+                {attended || isCompleted ? (
+                  <div className="flex items-center gap-2 pt-1 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1.5 w-fit font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>
+                      Live orientation attendance recorded &amp; verified by program faculty
+                      {status?.orientationAttendedAt ? ` (${new Date(status.orientationAttendedAt).toLocaleDateString()})` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 pt-1 text-xs text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 w-fit font-medium">
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      Attendance is recorded in person by your instructor during the live orientation session. Self-attestation is not permitted under WABON rules.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -621,14 +626,12 @@ export const OrientationChecklistPage: React.FC = () => {
                 type="button"
                 size="sm"
                 onClick={() => {
-                  setAttended(true);
                   setIsVideoModalOpen(false);
-                  toast.success("Orientation attendance confirmed");
                 }}
                 className="bg-[#2B5E9C] hover:bg-[#204777] text-white text-xs font-semibold rounded-xl"
               >
                 <Check className="w-3.5 h-3.5 mr-1.5" />
-                Mark Attendance Confirmed
+                Done Watching
               </Button>
             </div>
           </DialogContent>

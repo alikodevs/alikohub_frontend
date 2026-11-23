@@ -255,11 +255,9 @@ export const StudentDashboard: React.FC = () => {
         percentage >= 100 ||
         (totalLessons > 0 && completedLessons >= totalLessons);
 
-      let nextLessonTitle = "Chapter 2 · Infection Control";
-      if (completedLessons > 1) {
-        nextLessonTitle = `Chapter ${completedLessons + 1} · Vital Signs`;
-      } else if (completedLessons === 0) {
-        nextLessonTitle = "Chapter 1 · Role of the Nursing Assistant";
+      let nextLessonTitle = "Start Course";
+      if (completedLessons > 0) {
+        nextLessonTitle = `Lesson ${completedLessons + 1}`;
       }
       if (pData?.nextLessonTitle) {
         nextLessonTitle = pData.nextLessonTitle;
@@ -268,87 +266,50 @@ export const StudentDashboard: React.FC = () => {
       return {
         enrollment,
         courseId,
-        title: enrollment.course?.title || "Certified Nursing Assistant (CNA)",
+        title: enrollment.course?.title || "Nursing Assistant Program",
         category: enrollment.course?.category || "Health",
-        totalLessons: totalLessons > 0 ? totalLessons : 15,
+        totalLessons,
         completedLessons,
         percentage,
         isCompleted,
         nextLessonTitle,
-        lessonSubtitle: `Lesson ${completedLessons + 1} of ${totalLessons > 0 ? totalLessons : 15}`,
+        lessonSubtitle: totalLessons > 0 ? `Lesson ${completedLessons + 1} of ${totalLessons}` : "In progress",
       };
     });
   }, [activeEnrollments, dashboard]);
 
   const displayCourses = useMemo(() => {
-    if (enrolledCoursesProgress.length > 0) {
-      return enrolledCoursesProgress;
-    }
-    return [
-      {
-        enrollment: null,
-        courseId: 1,
-        title: "Certified Nursing Assistant (CNA)",
-        category: "Health",
-        totalLessons: 15,
-        completedLessons: 2,
-        percentage: 13,
-        isCompleted: false,
-        nextLessonTitle: "Chapter 2 · Infection Control",
-        lessonSubtitle: "Lesson 3 of 15",
-      },
-      {
-        enrollment: null,
-        courseId: 2,
-        title: "AutoCAD Civil 3D",
-        category: "STEM",
-        totalLessons: 5,
-        completedLessons: 0,
-        percentage: 0,
-        isCompleted: false,
-        nextLessonTitle: "Lesson 1 · Interface & Workspaces",
-        lessonSubtitle: "Lesson 1 of 5",
-      },
-      {
-        enrollment: null,
-        courseId: 3,
-        title: "Mastering Nutrition and Hydration",
-        category: "Health",
-        totalLessons: 1,
-        completedLessons: 0,
-        percentage: 0,
-        isCompleted: false,
-        nextLessonTitle: "Unit 1 · Foundations of Nutrition",
-        lessonSubtitle: "Lesson 1 of 1",
-      },
-    ];
+    return enrolledCoursesProgress;
   }, [enrolledCoursesProgress]);
 
   const primaryCourse = displayCourses[0];
 
-  const theoryPercent = primaryCourse?.percentage ?? 13;
-  const theoryDone = primaryCourse?.completedLessons ?? 2;
-  const theoryTotal = primaryCourse?.totalLessons ?? 15;
+  const theoryPercent = primaryCourse?.percentage ?? 0;
+  const theoryDone = primaryCourse?.completedLessons ?? 0;
+  const theoryTotal = primaryCourse?.totalLessons ?? 0;
 
-  const skillsPassed = 1;
-  const skillsTotal = 6;
-  const skillsPercent = Math.round((skillsPassed / skillsTotal) * 100);
+  const skillsPassed = 0;
+  const skillsTotal = 22;
+  const skillsPercent = skillsTotal > 0 ? Math.round((skillsPassed / skillsTotal) * 100) : 0;
 
   const clinicalHours = 0;
   const clinicalRequired = 40;
   const clinicalPercent = Math.round((clinicalHours / clinicalRequired) * 100);
 
   const studyDays = [
-    { day: "M", minutes: 23, heightPct: 33 },
-    { day: "T", minutes: 46, heightPct: 66 },
-    { day: "W", minutes: 35, heightPct: 50 },
-    { day: "T", minutes: 69, heightPct: 100 },
-    { day: "F", minutes: 18, heightPct: 26 },
-    { day: "S", minutes: 0, heightPct: 4 },
-    { day: "S", minutes: 30, heightPct: 43 },
+    { day: "M", minutes: 0, heightPct: 0 },
+    { day: "T", minutes: 0, heightPct: 0 },
+    { day: "W", minutes: 0, heightPct: 0 },
+    { day: "T", minutes: 0, heightPct: 0 },
+    { day: "F", minutes: 0, heightPct: 0 },
+    { day: "S", minutes: 0, heightPct: 0 },
+    { day: "S", minutes: 0, heightPct: 0 },
   ];
 
   const todayFormatted = format(new Date(), "EEEE, MMMM d");
+  const enrolledCohort = activeEnrollments.find((e: any) => e.cohort?.name || (e as any).cohortName);
+  const cohortLabel = enrolledCohort ? (enrolledCohort.cohort?.name || (enrolledCohort as any).cohortName) : null;
+  const userStreak = analytics?.streak ?? 0;
 
   return (
     <StudentLayout>
@@ -357,16 +318,24 @@ export const StudentDashboard: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-heading font-semibold text-slate-900 leading-tight">
-              {getGreeting()}, {user?.firstname || "Boni"}
+              {getGreeting()}, {user?.firstname || "Student"}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
               <span>{todayFormatted}</span>
-              <span className="text-slate-300">·</span>
-              <span>CNA Cohort 12</span>
-              <span className="text-slate-300">·</span>
-              <span className="inline-flex items-center gap-1 text-[#D77510]">
-                🔥 4-day learning streak
-              </span>
+              {cohortLabel && (
+                <>
+                  <span className="text-slate-300">·</span>
+                  <span>{cohortLabel}</span>
+                </>
+              )}
+              {userStreak > 0 && (
+                <>
+                  <span className="text-slate-300">·</span>
+                  <span className="inline-flex items-center gap-1 text-[#D77510]">
+                    🔥 {userStreak}-day learning streak
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
@@ -389,59 +358,86 @@ export const StudentDashboard: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* 1. UP NEXT HERO CARD (Slim & Compact) */}
           <div className="lg:col-span-7 xl:col-span-8 bg-[#0F2444] rounded-2xl p-4 sm:p-5 text-white shadow-sm relative overflow-hidden">
-            <div className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-slate-300 uppercase mb-2.5">
-              UP NEXT · 12 MIN
-            </div>
+            {primaryCourse ? (
+              <>
+                <div className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-slate-300 uppercase mb-2.5">
+                  UP NEXT
+                </div>
 
-            <div className="flex items-start gap-3.5 sm:gap-4">
-              {/* Thumbnail with exact stethoscope icon */}
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#F43F5E] to-[#E11D48] flex items-center justify-center shrink-0 shadow-md text-white">
-                <StethoscopeSvg className="w-6 h-6 sm:w-7 sm:h-7 text-white stroke-[2.2]" />
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <h2 className="text-base sm:text-lg font-heading font-semibold text-white leading-tight truncate">
-                  {primaryCourse.nextLessonTitle}
-                </h2>
-                <p className="text-xs text-slate-300 mt-0.5 truncate">
-                  {primaryCourse.title} · {primaryCourse.lessonSubtitle}
-                </p>
-
-                <div className="flex items-center gap-2.5 mt-2 max-w-xs">
-                  <div className="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#38BDF8] transition-all duration-500"
-                      style={{ width: `${primaryCourse.percentage}%` }}
-                    />
+                <div className="flex items-start gap-3.5 sm:gap-4">
+                  {/* Thumbnail with exact stethoscope icon */}
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#F43F5E] to-[#E11D48] flex items-center justify-center shrink-0 shadow-md text-white">
+                    <StethoscopeSvg className="w-6 h-6 sm:w-7 sm:h-7 text-white stroke-[2.2]" />
                   </div>
-                  <span className="text-[11px] text-white font-medium shrink-0">
-                    {primaryCourse.percentage}%
-                  </span>
+
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-base sm:text-lg font-heading font-semibold text-white leading-tight truncate">
+                      {primaryCourse.nextLessonTitle}
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-0.5 truncate">
+                      {primaryCourse.title} · {primaryCourse.lessonSubtitle}
+                    </p>
+
+                    <div className="flex items-center gap-2.5 mt-2 max-w-xs">
+                      <div className="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#38BDF8] transition-all duration-500"
+                          style={{ width: `${primaryCourse.percentage}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] text-white font-medium shrink-0">
+                        {primaryCourse.percentage}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 mt-3.5 pt-1">
+                  <Button
+                    asChild
+                    className="bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium text-xs rounded-xl px-4 h-8 gap-1.5 shadow-sm border-0 transition-colors"
+                  >
+                    <Link to={`/learn/${primaryCourse.courseId}`}>
+                      <Play className="w-3 h-3 fill-current" />
+                      Resume lesson
+                    </Link>
+                  </Button>
+
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="border-white/30 text-white bg-transparent hover:bg-white/10 hover:text-white font-medium text-xs rounded-xl px-3.5 h-8 transition-colors"
+                  >
+                    <Link to={`/learn/${primaryCourse.courseId}`}>
+                      Course outline
+                    </Link>
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="py-4 space-y-2">
+                <div className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+                  GET STARTED
+                </div>
+                <h2 className="text-base sm:text-lg font-heading font-semibold text-white leading-tight">
+                  Welcome to AlikoHub Academy
+                </h2>
+                <p className="text-xs text-slate-300 max-w-md">
+                  Enroll in an accredited healthcare cohort or course to start your training.
+                </p>
+                <div className="pt-2">
+                  <Button
+                    asChild
+                    className="bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium text-xs rounded-xl px-4 h-8 gap-1.5 shadow-sm border-0 transition-colors"
+                  >
+                    <Link to="/courses">
+                      <Compass className="w-3.5 h-3.5" />
+                      Browse Catalog
+                    </Link>
+                  </Button>
                 </div>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 mt-3.5 pt-1">
-              <Button
-                asChild
-                className="bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium text-xs rounded-xl px-4 h-8 gap-1.5 shadow-sm border-0 transition-colors"
-              >
-                <Link to={`/learn/${primaryCourse.courseId}`}>
-                  <Play className="w-3 h-3 fill-current" />
-                  Resume lesson
-                </Link>
-              </Button>
-
-              <Button
-                asChild
-                variant="outline"
-                className="border-white/30 text-white bg-transparent hover:bg-white/10 hover:text-white font-medium text-xs rounded-xl px-3.5 h-8 transition-colors"
-              >
-                <Link to={`/learn/${primaryCourse.courseId}`}>
-                  Course outline
-                </Link>
-              </Button>
-            </div>
+            )}
           </div>
 
           {/* 2. YOUR PROGRESS TRIPLE RING CARD (Compact height matching Up Next) */}
@@ -522,6 +518,16 @@ export const StudentDashboard: React.FC = () => {
                   .map((_, i) => (
                     <Skeleton key={i} className="h-20 w-full rounded-xl" />
                   ))
+              ) : displayCourses.length === 0 ? (
+                <div className="text-center py-8 px-4 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                  <p className="text-xs font-semibold text-slate-800">No active courses yet</p>
+                  <p className="text-[11px] text-slate-500 mt-1 mb-3">
+                    Enroll in a program to begin your CNA training.
+                  </p>
+                  <Button asChild size="sm" className="bg-[#0A65A0] hover:bg-[#084B78] text-white text-xs rounded-xl h-8">
+                    <Link to="/courses">Browse Catalog</Link>
+                  </Button>
+                </div>
               ) : (
                 displayCourses.map((course) => {
                   const discipline = detectDiscipline(course.category, course.title);
@@ -611,29 +617,37 @@ export const StudentDashboard: React.FC = () => {
                   </p>
                 </div>
                 <span className="text-base font-heading font-semibold text-slate-900">
-                  {analytics?.totalHours ? `${analytics.totalHours}h` : "3h 25m"}
+                  {analytics?.totalHours ? `${analytics.totalHours}h` : "0h"}
                 </span>
               </div>
 
               <div className="pt-2 pb-1">
-                <div className="h-24 flex items-end justify-between gap-1.5 border-b border-slate-100 pb-2 px-1">
-                  {studyDays.map((item, idx) => (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                      <div
-                        className="w-full max-w-[18px] rounded-t-md bg-[#D77510] transition-all duration-500 hover:opacity-90"
-                        style={{ height: `${item.heightPct}%` }}
-                        title={`${item.day}: ${item.minutes} minutes`}
-                      />
+                {Boolean(analytics?.totalHours && analytics.totalHours > 0) ? (
+                  <>
+                    <div className="h-24 flex items-end justify-between gap-1.5 border-b border-slate-100 pb-2 px-1">
+                      {studyDays.map((item, idx) => (
+                        <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                          <div
+                            className="w-full max-w-[18px] rounded-t-md bg-[#D77510] transition-all duration-500 hover:opacity-90"
+                            style={{ height: `${item.heightPct}%` }}
+                            title={`${item.day}: ${item.minutes} minutes`}
+                          />
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <div className="flex justify-between text-[10px] font-medium text-slate-400 pt-1.5 px-1">
-                  {studyDays.map((item, idx) => (
-                    <span key={idx} className="flex-1 text-center">
-                      {item.day}
-                    </span>
-                  ))}
-                </div>
+                    <div className="flex justify-between text-[10px] font-medium text-slate-400 pt-1.5 px-1">
+                      {studyDays.map((item, idx) => (
+                        <span key={idx} className="flex-1 text-center">
+                          {item.day}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="py-6 text-center text-xs text-slate-400 font-medium">
+                    No active study time recorded yet this week.
+                  </div>
+                )}
               </div>
             </div>
 

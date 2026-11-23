@@ -4,10 +4,20 @@ import type { StudyGroup, CreateStudyGroupDto } from "../types";
 import { toast } from "sonner";
 
 export const useCohortStudyGroups = (cohortId?: string | number) => {
+  const numId = cohortId && !isNaN(Number(cohortId)) ? Number(cohortId) : null;
   return useQuery<StudyGroup[]>({
-    queryKey: ["study-groups", "cohort", cohortId],
-    queryFn: () => wabonComplianceService.getCohortStudyGroups(cohortId!),
-    enabled: Boolean(cohortId),
+    queryKey: ["study-groups", "cohort", numId],
+    queryFn: async () => {
+      if (!numId) return [];
+      try {
+        const res = await wabonComplianceService.getCohortStudyGroups(numId);
+        return Array.isArray(res) ? res : (res as any)?.items || [];
+      } catch (err) {
+        console.warn("[useCohortStudyGroups] Error loading cohort study groups:", err);
+        return [];
+      }
+    },
+    enabled: Boolean(numId),
   });
 };
 

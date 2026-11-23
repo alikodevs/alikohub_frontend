@@ -1093,22 +1093,70 @@ export const AdmissionsClearancePage: React.FC = () => {
 
           <div className="p-6 overflow-y-auto space-y-5 text-xs text-[#0F1B34] leading-relaxed">
             {/* Agreement Terms Box */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-[#E1E7F1] space-y-3 max-h-56 overflow-y-auto custom-scrollbar font-mono text-[11px]">
-              <p className="font-bold text-[#0F1B34]">
-                ALIKOHUB ACADEMY — NURSING ASSISTANT CERTIFIED (CNA) PROGRAM
-              </p>
-              <p>
-                1. Program Structure: Students must complete verified active theory hours, skills lab, and clinical externship according to curriculum requirements.
-              </p>
-              <p>
-                2. Academic Engagement & Attendance: Active participation is verified via automated telemetry heartbeats. Tab switching or inactivity exceeding threshold pauses seat-time accrual. Week 1 attendance verification requires submission of designated gate exercise.
-              </p>
-              <p>
-                3. Criminal Background & Disqualifications: Candidates acknowledge that clinical sites enforce strict background checks pursuant to DSHS and Department of Health standards.
-              </p>
-              <p>
-                4. Non-Credit Orientation: Orientation is a non-credit prerequisite and does not count toward required theory hours.
-              </p>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-[#E1E7F1] space-y-4 max-h-72 overflow-y-auto custom-scrollbar font-mono text-[11px] text-slate-800">
+              <div className="border-b border-slate-200 pb-2">
+                <p className="font-bold text-[#0F1B34] text-xs">
+                  ALIKOHUB ACADEMY — NURSING ASSISTANT CERTIFIED (CNA) ENROLLMENT AGREEMENT
+                </p>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Authorized by the Washington State Board of Nursing (WABON) &amp; Washington Workforce Board
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">1. PROGRAMMATIC STRUCTURE &amp; MANDATORY CLOCK HOURS</p>
+                <p className="mt-1">
+                  The Nursing Assistant Certified (CNA) program comprises 108 total statutory hours:
+                  <br />• 35 Clock Hours: Online Theory &amp; Didactic Instruction (WAC 246-841A-420)
+                  <br />• 33 Clock Hours: Hands-On Skills Lab Practice (WAC 246-841A-430)
+                  <br />• 40 Clock Hours: Direct In-Person Clinical Externship Rotations (WAC 246-841A-440)
+                  <br />Mandatory program orientation is a prerequisite and does not count toward required theory hours.
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">2. PACING, ATTENDANCE &amp; ACTIVE SEAT-TIME VERIFICATION</p>
+                <p className="mt-1">
+                  • Completion Window: Theory instruction follows a paced cohort calendar with specific unit deadlines and must be fully completed within 3 months of start date.
+                  <br />• Telemetry Seat-Time: Online attendance requires 35 verified hours recorded via automated 30-second telemetry heartbeats. Window blur, tab switching, or inactivity pauses accrual.
+                  <br />• Week-One Census Gate: Students must submit the designated Week 1 academic attendance assignment to verify active standing. Failure to complete results in administrative withdrawal.
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">3. PASSING &amp; GRADUATION REQUIREMENTS</p>
+                <p className="mt-1">
+                  • Theory: Minimum cumulative grade of 80% on all module quizzes, unit assignments, and midterm/final examinations.
+                  <br />• Skills Lab: 100% competency mastery on all 22 state-tested nursing assistant skills verified by approved faculty.
+                  <br />• Clinical Externship: 40 hours of direct patient care supervised at a maximum 10:1 student-to-instructor ratio.
+                  <br />• Certificate Issuance: Official WABON Certificates of Completion are issued exclusively by the Program Director upon full audit of all requirements.
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">4. CRIMINAL BACKGROUND CHECKS &amp; GROUNDS FOR DISMISSAL</p>
+                <p className="mt-1">
+                  Students must clear Washington State Patrol (WSP) and DSHS Secretary's List disqualifying crime background screenings prior to clinical placement. Grounds for immediate dismissal include: academic dishonesty or exam tampering, HIPAA/patient confidentiality violations, unsafe clinical practice, substance impairment, or failure to maintain satisfactory academic progress.
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">5. TUITION SCHEDULE, FEES &amp; CANCELLATION/REFUND POLICY</p>
+                <p className="mt-1">
+                  Under WAC 490-105-130 (Washington Workforce Training Board):
+                  <br />• Five-Day Cooling Off: If enrollment is cancelled within 5 business days of signing before classes begin, all tuition and fees paid are fully refunded.
+                  <br />• Official Withdrawal: Pro-rata refund schedule applies based on the last date of recorded academic attendance during the first 50% of the program. After 50% completion, no tuition refund is owed.
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#0F1B34]">6. STATUTORY REGULATORY INQUIRIES &amp; COMPLAINT CONTACTS</p>
+                <p className="mt-1">
+                  Students may contact regulatory oversight agencies regarding program inquiries or unresolved complaints:
+                  <br />• Washington State Board of Nursing (WABON): PO Box 47864, Olympia, WA 98504 | (360) 236-4703 | nursing@doh.wa.gov
+                  <br />• Washington Workforce Training and Education Coordinating Board: PO Box 43105, Olympia, WA 98504 | (360) 709-4600 | workforce@wtb.wa.gov
+                </p>
+              </div>
             </div>
 
             {/* Statutory Acknowledgments Checkboxes */}

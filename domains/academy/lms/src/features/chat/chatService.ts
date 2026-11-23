@@ -34,9 +34,15 @@ export const chatService = {
   getConversations(): Promise<ChatConversation[]> {
     return api
       .get("/chat/conversations")
-      .then((r) => r.data)
+      .then((r) => {
+        const data = r.data;
+        if (Array.isArray(data)) return data;
+        if (Array.isArray(data?.items)) return data.items;
+        if (Array.isArray(data?.conversations)) return data.conversations;
+        return [];
+      })
       .catch((err) => {
-        if (err.response?.status === 403) {
+        if (err.response?.status === 403 || err.response?.status === 404) {
           return [];
         }
         throw err;

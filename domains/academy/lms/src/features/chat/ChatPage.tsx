@@ -416,14 +416,23 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
             <p className="text-[11px] text-slate-400">
               Please check your connection and retry.
             </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => refetchConversations()}
-              className="h-8 text-xs font-medium rounded-xl mt-1"
-            >
-              <RefreshCw className="w-3 h-3 mr-1" /> Retry
-            </Button>
+            <div className="flex items-center gap-2 mt-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => refetchConversations()}
+                className="h-8 text-xs font-medium rounded-xl"
+              >
+                <RefreshCw className="w-3 h-3 mr-1" /> Retry
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setIsNewMessageOpen(true)}
+                className="bg-[#FF9147] hover:bg-[#F26B1D] text-white text-xs font-medium rounded-xl h-8 px-3"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" /> Start Chat
+              </Button>
+            </div>
           </div>
         ) : filteredConversations.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">

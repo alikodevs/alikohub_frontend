@@ -255,10 +255,12 @@ const CourseDetails = () => {
               </p>
 
               <div className="flex flex-wrap items-center gap-6 text-sm text-slate-500 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-                  <span className="font-semibold text-slate-900">4.8</span>
-                </span>
+                {course.rating && Number(course.rating) > 0 ? (
+                  <span className="flex items-center gap-1.5">
+                    <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
+                    <span className="font-semibold text-slate-900">{Number(course.rating).toFixed(1)}</span>
+                  </span>
+                ) : null}
                 <span className="flex items-center gap-1.5">
                   <Users className="h-4 w-4 text-slate-400" />
                   {(
@@ -282,7 +284,9 @@ const CourseDetails = () => {
                 <UserCircle className="h-5 w-5 text-slate-400" />
                 <span className="text-sm text-slate-700 font-medium">
                   Taught by{" "}
-                  {course.instructor?.firstname || "Aliko Academy Expert"}
+                  {course.instructor?.firstname
+                    ? `${course.instructor.firstname} ${course.instructor.lastname || ""}`.trim()
+                    : "Approved Faculty"}
                 </span>
               </div>
             </div>
@@ -349,7 +353,7 @@ const CourseDetails = () => {
                             Self-Paced
                           </span>
                           <span className="text-xs font-medium text-slate-700">
-                            Lifetime Access
+                            3-Month Paced Access
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 mb-3">
@@ -444,7 +448,7 @@ const CourseDetails = () => {
                 </div>
 
                 <p className="text-xs text-center text-slate-500 px-4 pt-1">
-                  Instant access · Lifetime updates · Certificate
+                  Active cohort access · Verified seat-time · Completion credential
                 </p>
               </div>
             </div>
@@ -483,7 +487,7 @@ const CourseDetails = () => {
                     : [
                         "Interactive labs and real-world projects",
                         "Expert mentorship and peer networking",
-                        "Lifetime access to course materials",
+                        "Comprehensive curriculum and clinical resources",
                         "Digital certification upon completion",
                       ]
                 ).map((item: string, i: number) => (
@@ -665,16 +669,6 @@ const CourseDetails = () => {
                       </p>
                     </div>
                   </div>
-                </div>
-
-                <div className="mt-12 pt-10 border-t border-slate-100">
-                  <blockquote className="text-lg italic font-normal text-slate-600 text-center leading-relaxed">
-                    &quot;This course was instrumental in helping me land my
-                    current role. Highly recommended!&quot;
-                  </blockquote>
-                  <p className="text-sm font-medium text-slate-900 text-center mt-4">
-                    — Aliko Learner
-                  </p>
                 </div>
               </CardContent>
             </Card>
