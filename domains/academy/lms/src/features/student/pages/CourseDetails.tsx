@@ -42,7 +42,7 @@ const CourseDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: course, isLoading } = useCourseDetails(id || "");
-  const { data: cohortsData } = useCohorts(id || "");
+  const { data: cohortsData, isLoading: cohortsLoading } = useCohorts(id || "");
   const { data: enrollments, isLoading: enrollmentsLoading } = useEnrollments();
   const { data: myTransactions } = useMyTransactions();
   const { data: user } = useUser();
@@ -71,6 +71,7 @@ const CourseDetails = () => {
   const cohorts = ((cohortsData as any)?.cohorts || []).filter(
     (c: any) => c.courseId === Number(id),
   );
+  const hasCohorts = cohorts.length > 0;
 
   const courseEnrollment = enrollments?.find(
     (e: any) =>
@@ -134,9 +135,33 @@ const CourseDetails = () => {
   const enrollInCohortMutation = useEnrollInCohort();
 
   const [showEnrollModal, setShowEnrollModal] = useState(false);
-  const [selectedEnrollmentType, setSelectedEnrollmentType] = useState<
-    "self-paced" | number
-  >("self-paced");
+  const [rawSelectedEnrollmentType, setSelectedEnrollmentType] = useState<
+    "self-paced" | number | null
+  >(null);
+
+  const isEnrolledInAnyCohort = enrolledCohortIds.length > 0;
+  const hasAccessToCourse = isEnrolledInCourse || isEnrolledInAnyCohort;
+
+  const getDefaultCohortSelection = () => {
+    const firstAvailable = cohorts.find(
+      (c: { id: number }) => !enrolledCohortIds.includes(c.id),
+    );
+    return (firstAvailable?.id ?? cohorts[0]?.id ?? null) as number | null;
+  };
+
+  const selectedEnrollmentType: "self-paced" | number | null = cohortsLoading
+    ? null
+    : hasCohorts
+      ? typeof rawSelectedEnrollmentType === "number" &&
+        cohorts.some((c: { id: number }) => c.id === rawSelectedEnrollmentType)
+        ? rawSelectedEnrollmentType
+        : getDefaultCohortSelection()
+      : "self-paced";
+
+  const openCohortModal = (preferredCohortId?: number) => {
+    setSelectedEnrollmentType(preferredCohortId ?? getDefaultCohortSelection());
+    setShowEnrollModal(true);
+  };
 
   // A course is free if the backend marks it free OR its price is 0 / not set
   const isCourseFree = course
@@ -172,12 +197,17 @@ const CourseDetails = () => {
   };
 
   const handleConfirmEnrollment = () => {
+    if (hasCohorts) {
+      if (typeof selectedEnrollmentType === "number") {
+        handleEnrollCohort(selectedEnrollmentType);
+        setShowEnrollModal(false);
+      }
+      return;
+    }
     if (selectedEnrollmentType === "self-paced") {
       handleEnrollCourse();
-    } else {
-      handleEnrollCohort(selectedEnrollmentType);
+      setShowEnrollModal(false);
     }
-    setShowEnrollModal(false);
   };
 
   if (isLoading) {
@@ -237,9 +267,7 @@ const CourseDetails = () => {
                   {course.category}
                 </span>
                 <span className="inline-flex items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium bg-white text-slate-700 shadow-sm">
-                  {cohorts.length > 0
-                    ? "Instructor-Led Available"
-                    : "Self-Paced"}
+                  {hasCohorts ? "Cohort-Based" : "Self-Paced"}
                 </span>
                 <span className="inline-flex items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium bg-white text-slate-700 shadow-sm capitalize">
                   {course.difficulty} Level
@@ -323,9 +351,9 @@ const CourseDetails = () => {
                         ? `$${course.price}`
                         : `${course.price?.toLocaleString()} ETB`}
                   </p>
-                  {cohorts.length > 0 && (
+                  {hasCohorts && (
                     <p className="text-xs text-slate-500 mt-1">
-                      Flexible cohort & self-paced options
+                      Instructor-led cohort enrollment
                     </p>
                   )}
                 </div>
@@ -343,68 +371,56 @@ const CourseDetails = () => {
                     </Button>
                   )}
 
-                  {/* Dual Enrollment Options when Cohorts Exist */}
-                  {cohorts.length > 0 && !isEnrolledInCourse && (
-                    <div className="space-y-3 pt-2">
-                      {/* Self-Paced Option Card */}
-                      <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-slate-300 transition-all">
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-medium uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                            Self-Paced
-                          </span>
-                          <span className="text-xs font-medium text-slate-700">
-                            3-Month Paced Access
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 mb-3">
-                          Learn at your own speed with instant access to all
-                          video lessons and resources.
-                        </p>
+                  {cohortsLoading ? (
+                    <Skeleton className="h-12 w-full rounded-xl" />
+                  ) : hasCohorts ? (
+                    hasAccessToCourse ? (
+                      <div className="space-y-2.5">
                         <Button
-                          size="sm"
-                          className="w-full bg-primary hover:bg-[#084B78] text-white font-medium gap-2 rounded-lg"
-                          onClick={handleEnrollCourse}
-                          disabled={
-                            enrollMutation.isPending || enrollmentsLoading
-                          }
+                          size="lg"
+                          className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border border-slate-200 h-12 rounded-xl"
+                          onClick={() => navigate(`/learn/${course.id}`)}
                         >
-                          <Play className="h-3.5 w-3.5" />
-                          {isCourseFree
-                            ? "Enroll Self-Paced - Free"
-                            : "Enroll Self-Paced"}
+                          Go to Course
                         </Button>
-                      </div>
-
-                      {/* Instructor-Led Cohort Option Card */}
-                      <div className="p-3.5 rounded-xl border border-[#D77510]/30 bg-[#FFF2E3]/40 hover:border-[#D77510]/50 transition-all">
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-medium uppercase text-[#D77510] bg-[#FFF2E3] px-2 py-0.5 rounded">
-                            Instructor-Led Cohort
-                          </span>
-                          <span className="text-xs font-medium text-[#D77510]">
-                            {cohorts.length} Open
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 mb-3">
-                          Structured class schedules with TA support, peer
-                          reviews, and live Q&A sessions.
-                        </p>
                         <Button
                           size="sm"
-                          className="w-full bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium gap-2 rounded-lg"
-                          onClick={() => setShowEnrollModal(true)}
+                          variant="outline"
+                          className="w-full border-[#D77510]/40 text-[#D77510] hover:bg-[#FFF2E3]/50 font-medium gap-2 h-10 rounded-xl"
+                          onClick={() => openCohortModal()}
                         >
                           <Users className="h-3.5 w-3.5" />
-                          {enrolledCohortIds.length > 0
-                            ? "View My Cohorts"
-                            : "Join a Cohort"}
+                          View Cohorts
                         </Button>
                       </div>
-                    </div>
-                  )}
-
-                  {/* Self-Paced Button when NO Cohorts Exist */}
-                  {cohorts.length === 0 && (
+                    ) : (
+                      <div className="space-y-3 pt-2">
+                        {/* Instructor-Led Cohort Option Card */}
+                        <div className="p-3.5 rounded-xl border border-[#D77510]/30 bg-[#FFF2E3]/40 hover:border-[#D77510]/50 transition-all">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-xs font-medium uppercase text-[#D77510] bg-[#FFF2E3] px-2 py-0.5 rounded">
+                              Instructor-Led Cohort
+                            </span>
+                            <span className="text-xs font-medium text-[#D77510]">
+                              {cohorts.length} Open
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 mb-3">
+                            Structured class schedules with TA support, peer
+                            reviews, and live Q&A sessions.
+                          </p>
+                          <Button
+                            size="sm"
+                            className="w-full bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium gap-2 rounded-lg"
+                            onClick={() => openCohortModal()}
+                          >
+                            <Users className="h-3.5 w-3.5" />
+                            Join a Cohort
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  ) : (
                     <>
                       {isEnrolledInCourse ? (
                         <Button
@@ -448,7 +464,9 @@ const CourseDetails = () => {
                 </div>
 
                 <p className="text-xs text-center text-slate-500 px-4 pt-1">
-                  Active cohort access · Verified seat-time · Completion credential
+                  {hasCohorts
+                    ? "Active cohort access · Verified seat-time · Completion credential"
+                    : "Self-paced access · Verified seat-time · Completion credential"}
                 </p>
               </div>
             </div>
@@ -570,8 +588,7 @@ const CourseDetails = () => {
                             ) {
                               handleEnrollCohort(cohort.id);
                             } else if (!enrolledCohortIds.includes(cohort.id)) {
-                              setSelectedEnrollmentType(cohort.id);
-                              setShowEnrollModal(true);
+                              openCohortModal(cohort.id);
                             }
                           }}
                         >
@@ -702,22 +719,22 @@ const CourseDetails = () => {
         <DialogContent className="sm:max-w-md p-8 overflow-y-auto max-h-[90vh] border-none shadow-2xl rounded-2xl bg-white scrollbar-thin">
           <DialogHeader className="space-y-1 text-center pb-4">
             <DialogTitle className="text-2xl font-heading font-semibold text-gray-900 leading-tight">
-              {cohorts.length > 0 ? "Join a Cohort" : "Enrollment Overview"}
+              {hasCohorts ? "Join a Cohort" : "Enrollment Overview"}
             </DialogTitle>
             <DialogDescription className="text-sm text-gray-500 font-normal">
-              {cohorts.length > 0
-                ? "Select a learning path that fits your schedule"
+              {hasCohorts
+                ? "Select a cohort that fits your schedule"
                 : `Secure your spot in "${course.title}" and start today`}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
             <p className="text-[11px] font-medium text-gray-400 uppercase tracking-widest px-1">
-              Select Pathway
+              {hasCohorts ? "Select Cohort" : "Select Pathway"}
             </p>
 
             {/* Self-Paced Option — only shown when no cohorts */}
-            {cohorts.length === 0 && (
+            {!hasCohorts && (
               <button
                 type="button"
                 onClick={() => {
@@ -865,6 +882,8 @@ const CourseDetails = () => {
               onClick={handleConfirmEnrollment}
               className="bg-[#D77510] hover:bg-[#AC5B0B] text-white font-medium h-12 px-8 rounded-xl transition-all shadow-md shadow-[#D77510]/20 active:scale-95"
               disabled={
+                !selectedEnrollmentType ||
+                (hasCohorts && typeof selectedEnrollmentType !== "number") ||
                 enrollMutation.isPending ||
                 enrollInCohortMutation.isPending ||
                 (selectedEnrollmentType === "self-paced" &&

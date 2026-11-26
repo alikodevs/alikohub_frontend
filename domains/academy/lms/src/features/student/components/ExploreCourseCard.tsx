@@ -39,6 +39,7 @@ export interface ExploreCourse {
   } | null;
   featured?: boolean;
   stateApproved?: boolean;
+  cohorts?: Array<{ id: number | string }>;
 }
 
 export interface ExploreCourseCardProps {
@@ -90,7 +91,9 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
     course.enrolledNum ??
     0;
 
-  const durationText = course.estimatedTime || "Self-paced";
+  const hasCohorts = Array.isArray(course.cohorts) && course.cohorts.length > 0;
+  const durationText =
+    course.estimatedTime || (hasCohorts ? "Cohort-based" : "Self-paced");
   const hasValidRating = Boolean(course.rating && Number(course.rating) > 0);
   const ratingValue = hasValidRating ? Number(course.rating).toFixed(1) : null;
 

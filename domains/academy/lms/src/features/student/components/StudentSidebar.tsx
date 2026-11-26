@@ -80,6 +80,7 @@ const StudentSidebar = ({ isOpen = false, onClose }: StudentSidebarProps) => {
         { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
         { label: "Admissions", to: "/admissions", icon: FileCheck2 },
         { label: "Orientation", to: "/orientation", icon: GraduationCap },
+        { label: "Curriculum Crosswalk", to: "/curriculum", icon: FileSpreadsheet },
         {
           label: "My Learning",
           to: "/learning",
@@ -93,9 +94,8 @@ const StudentSidebar = ({ isOpen = false, onClose }: StudentSidebarProps) => {
       ],
     },
     {
-      title: "Training & Curriculum",
+      title: "Training",
       items: [
-        { label: "Curriculum Crosswalk", to: "/curriculum", icon: FileSpreadsheet },
         { label: "Skills Lab", to: "/skills-lab", icon: Stethoscope },
         { label: "Clinical Training", to: "/clinical", icon: Building2 },
       ],
