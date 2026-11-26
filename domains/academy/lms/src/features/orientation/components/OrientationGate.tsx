@@ -1,8 +1,9 @@
 import React from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { useUser, usePortalMode } from "@/features/auth/hooks/useAuth";
-import { useEnrollments } from "@/hooks/useAcademy";
+import { useEnrollments, useCourseDetails, isHealthCourse } from "@/hooks/useAcademy";
 import { useOrientationStatus } from "../hooks/useOrientation";
+import { useMyAdmissionsApplication } from "@/features/admissions/hooks/useAdmissions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -26,6 +27,7 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
   const { data: user, isLoading: userLoading } = useUser();
   const { isAuditor } = usePortalMode();
   const { data: enrollments, isLoading: enrollmentsLoading } = useEnrollments();
+  const { data: course, isLoading: courseLoading } = useCourseDetails(id || "");
 
   // Instructor, Admin, and Commission Auditor bypass student orientation gating
   const isPrivileged =
@@ -48,18 +50,36 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
     );
   }, [enrollments, id]);
 
+  const isHealth = React.useMemo(() => {
+    const targetCourse = course || enrollment?.course || enrollment?.cohort?.course;
+    return isHealthCourse(targetCourse);
+  }, [course, enrollment]);
+
+  const hasModuleZero = React.useMemo(() => {
+    return Boolean(
+      course?.modules?.some(
+        (m: any) => m.unitNumber === 0 || m.order === 0 || /orientation/i.test(m.title || "")
+      )
+    );
+  }, [course?.modules]);
+
   const rawCohortId = enrollment?.cohortId || enrollment?.cohort?.id;
   const cohortId = rawCohortId ? Number(rawCohortId) : null;
 
-  // Check orientation status only when student has an assigned cohort
+  // Check orientation status & signed agreement only for HEALTH courses
   const {
     data: status,
     isLoading: statusLoading,
     isError,
     refetch,
-  } = useOrientationStatus(isPrivileged || !cohortId ? null : cohortId);
+  } = useOrientationStatus(isPrivileged || !isHealth || !cohortId ? null : cohortId);
 
-  if (userLoading || (enrollmentsLoading && !isPrivileged)) {
+  const {
+    data: myApplication,
+    isLoading: appLoading,
+  } = useMyAdmissionsApplication(isPrivileged || !isHealth || !cohortId ? null : cohortId);
+
+  if (userLoading || (courseLoading && !isPrivileged) || (enrollmentsLoading && !isPrivileged)) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-white space-y-4">
         <Loader2 className="w-9 h-9 animate-spin text-blue-500" />
@@ -70,13 +90,13 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
     );
   }
 
-  // Instructors and admins bypass student orientation
-  if (isPrivileged) {
+  // Instructors, admins, and GENERAL (non-HEALTH) courses bypass WABON orientation gating
+  if (isPrivileged || !isHealth) {
     return <>{children}</>;
   }
 
   // If status is loading
-  if (statusLoading) {
+  if (statusLoading || appLoading) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-white space-y-4">
         <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
@@ -132,8 +152,17 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
     );
   }
 
-  // If orientation is NOT completed, block access and present the WABON requirement notice
-  if (cohortId && (!status || !status.orientationCompleted)) {
+  const isOrientationDone = Boolean(status?.orientationCompleted);
+  const isAgreementDone = Boolean(
+    myApplication?.agreementSigned ||
+      myApplication?.agreementSignedAt ||
+      myApplication?.agreementSignatureUrl ||
+      myApplication?.agreementSignature
+  );
+
+  // For HEALTH courses with Module 0, allow entering LessonView so Module 0 stays accessible
+  // while LessonView itself locks Unit 1+ lessons until orientation & agreement are complete.
+  if (cohortId && (!isOrientationDone || !isAgreementDone) && !hasModuleZero) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -153,7 +182,7 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
                 Prerequisite Incomplete
               </Badge>
               <h2 className="text-xl font-bold text-white tracking-tight">
-                Mandatory Orientation Required
+                WABON Orientation &amp; Agreement Required
               </h2>
             </div>
           </div>
@@ -162,17 +191,30 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
           <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-left text-xs text-slate-300 space-y-2 leading-relaxed">
             <div className="flex items-center gap-2 font-bold text-amber-400">
               <GraduationCap className="w-4 h-4" />
-              <span>Mandatory Program Prerequisite</span>
+              <span>Mandatory Program Prerequisites</span>
             </div>
             <p>
-              Access to course curriculum and lessons is locked until you complete the
-              mandatory cohort orientation verification, LMS navigation tutorial, and
-              healthcare netiquette pledge.
+              Access to Unit 1+ curriculum and lessons is locked until both your mandatory
+              orientation checklist and signed enrollment agreement are complete.
             </p>
-            <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-700/50">
-              Assigned Cohort:{" "}
-              <span className="font-semibold text-white">Cohort #{cohortId}</span>
-            </p>
+            <div className="space-y-1 pt-1 border-t border-slate-700/50 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Orientation Checklist:</span>
+                <span className={isOrientationDone ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
+                  {isOrientationDone ? "Completed" : "Incomplete"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Enrollment Agreement:</span>
+                <span className={isAgreementDone ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
+                  {isAgreementDone ? "Signed" : "Not Signed"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Assigned Cohort:</span>
+                <span className="font-semibold text-white">Cohort #{cohortId}</span>
+              </div>
+            </div>
           </div>
 
           {/* Action Buttons */}
@@ -182,18 +224,29 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
               onClick={() => navigate("/dashboard")}
               className="w-full sm:w-auto bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white text-xs font-bold rounded-xl h-11 px-5"
             >
-              <LayoutDashboard className="w-4 h-4 mr-2" /> Back to Dashboard
+              <LayoutDashboard className="w-4 h-4 mr-2" /> Dashboard
             </Button>
-            <Button
-              onClick={() =>
-                navigate(
-                  `/orientation?cohortId=${cohortId}&redirect=${encodeURIComponent(location.pathname)}`
-                )
-              }
-              className="w-full sm:flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl h-11 px-6 shadow-lg shadow-blue-600/25"
-            >
-              Complete Orientation Now <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
+            {!isAgreementDone && (
+              <Button
+                variant="outline"
+                onClick={() => navigate(`/admissions?cohortId=${cohortId}`)}
+                className="w-full sm:w-auto bg-slate-800 border-amber-500/40 text-amber-300 hover:bg-slate-700 text-xs font-bold rounded-xl h-11 px-5"
+              >
+                Sign Agreement
+              </Button>
+            )}
+            {!isOrientationDone && (
+              <Button
+                onClick={() =>
+                  navigate(
+                    `/orientation?cohortId=${cohortId}&redirect=${encodeURIComponent(location.pathname)}`
+                  )
+                }
+                className="w-full sm:flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl h-11 px-6 shadow-lg shadow-blue-600/25"
+              >
+                Complete Orientation <ArrowRight className="w-4 h-4 ml-2" />
+              </Button>
+            )}
           </div>
         </div>
       </div>

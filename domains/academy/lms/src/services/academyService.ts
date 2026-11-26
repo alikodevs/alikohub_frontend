@@ -166,9 +166,13 @@ export const academyService = {
         params: { courseId, ...params },
       },
     );
+    const raw = response.data as any;
+    const cohorts = Array.isArray(raw)
+      ? raw
+      : raw?.items || raw?.cohorts || raw?.data || [];
     return {
-      cohorts: response.data.items || (response.data as any).cohorts || [],
-      total: response.data.total || 0,
+      cohorts,
+      total: raw?.total || cohorts.length || 0,
     };
   },
 
@@ -275,6 +279,15 @@ export const academyService = {
       answers: [{ questionId: "q1", value: answer }],
       submissionText: typeof answer === "string" ? answer : JSON.stringify(answer),
     });
+    return response.data;
+  },
+
+  autosaveExercise: async (exerciseId: string | number, answer: any) => {
+    const payload =
+      typeof answer === "string"
+        ? { answer, draftAnswer: answer }
+        : { answer: JSON.stringify(answer), draftAnswer: answer };
+    const response = await api.patch(`/exercises/${exerciseId}/autosave`, payload);
     return response.data;
   },
 
@@ -523,17 +536,79 @@ export const academyService = {
       return response.data;
     },
 
+    importWabonsTemplate: async (data?: {
+      courseId?: number;
+      title?: string;
+    }) => {
+      const response = await api.post("/courses/import-wabons-template", data || {});
+      return response.data;
+    },
+
+    getPublishChecks: async (courseId: string | number) => {
+      const response = await api.get(`/courses/${courseId}/publish-checks`);
+      return response.data;
+    },
+
+    createNewVersion: async (courseId: string | number) => {
+      const response = await api.post(`/courses/${courseId}/new-version`);
+      return response.data;
+    },
+
+    getVersionDiff: async (courseId: string | number) => {
+      const response = await api.get(`/courses/${courseId}/version-diff`);
+      return response.data;
+    },
+
+    // Live Session Registration & Attendance (20-Cap)
+    getCohortLiveSessions: async (cohortId: string | number) => {
+      const response = await api.get(
+        `/teaching-schedule/cohort/${cohortId}/live-sessions`,
+      );
+      return response.data;
+    },
+
+    registerForLiveSession: async (scheduleId: string | number) => {
+      const response = await api.post(
+        `/teaching-schedule/${scheduleId}/register`,
+      );
+      return response.data;
+    },
+
+    confirmLiveSessionAttendance: async (
+      scheduleId: string | number,
+      attendees: Array<{ userId: string; attended: boolean }>,
+    ) => {
+      const response = await api.patch(
+        `/teaching-schedule/${scheduleId}/attendance`,
+        { attendees },
+      );
+      return response.data;
+    },
+
     // Modules
     createModule: async (data: {
       courseId: string;
       title: string;
       description?: string;
+      unitNumber?: number;
+      targetTheoryHours?: number;
+      targetLabHours?: number;
     }) => {
-      const response = await api.post<Module>("/modules", {
-        ...data,
+      const payload: Record<string, any> = {
         courseId: Number(data.courseId),
+        title: data.title,
         description: data.description || "",
-      });
+      };
+      if (data.unitNumber !== undefined && !isNaN(Number(data.unitNumber))) {
+        payload.unitNumber = Number(data.unitNumber);
+      }
+      if (data.targetTheoryHours !== undefined && !isNaN(Number(data.targetTheoryHours))) {
+        payload.targetTheoryHours = Number(data.targetTheoryHours);
+      }
+      if (data.targetLabHours !== undefined && !isNaN(Number(data.targetLabHours))) {
+        payload.targetLabHours = Number(data.targetLabHours);
+      }
+      const response = await api.post<Module>("/modules", payload);
       return response.data;
     },
 
@@ -599,6 +674,8 @@ export const academyService = {
       title: string;
       type: string;
       url?: string;
+      isDownloadable?: boolean;
+      visibility?: string;
     }) => {
       const response = await api.post<Content>("/content", {
         ...data,
@@ -809,6 +886,39 @@ export const academyService = {
 
     getAllContent: async () => {
       const response = await api.get("/content");
+      return response.data;
+    },
+  },
+
+  // Health Dashboard Endpoints (WABON Compliance)
+  health: {
+    getStudentDashboard: async () => {
+      const response = await api.get("/health/student/dashboard");
+      return response.data;
+    },
+
+    getUnitSummary: async (userId: string) => {
+      const response = await api.get(`/health/grades/unit-summary/${userId}`);
+      return response.data;
+    },
+
+    getCohortSchedule: async (cohortId: string) => {
+      const response = await api.get(`/health/schedule/cohort/${cohortId}`);
+      return response.data;
+    },
+
+    getInstructorDashboard: async () => {
+      const response = await api.get("/health/instructor/dashboard");
+      return response.data;
+    },
+
+    getInstructorGradebook: async (cohortId: string) => {
+      const response = await api.get(`/health/instructor/gradebook/${cohortId}`);
+      return response.data;
+    },
+
+    getGradingQueue: async () => {
+      const response = await api.get("/health/instructor/submissions/queue");
       return response.data;
     },
   },

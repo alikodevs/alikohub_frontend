@@ -56,6 +56,7 @@ import InstructorGradebookPage from "@/features/instructor/gradebook/InstructorG
 import StudyGroupsPage from "@/features/study-groups/StudyGroupsPage";
 import SupportDeskPage from "@/features/support/SupportDeskPage";
 import ComplianceAuditPage from "@/features/audit/ComplianceAuditPage";
+import InstructorOrientationPage from "@/features/orientation/pages/InstructorOrientationPage";
 
 // Pages - Instructor/Admin
 import AdminDashboard from "@/features/admin/pages/AdminDashboard";
@@ -183,6 +184,7 @@ const AppInner = () => {
           <Route path="/instructor/study-groups" element={<StudyGroupsPage />} />
           <Route path="/instructor/support" element={<SupportDeskPage />} />
           <Route path="/instructor/audit" element={<ComplianceAuditPage />} />
+          <Route path="/instructor/orientation" element={<InstructorOrientationPage />} />
           <Route path="/instructor/schedules" element={<Schedules />} />
           <Route path="/instructor/announcements" element={<InstructorAnnouncements />} />
           <Route path="/instructor/evaluations" element={<ProgramEvaluationsPage />} />

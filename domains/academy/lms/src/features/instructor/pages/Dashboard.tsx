@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
 import {
   Users,
@@ -10,9 +11,19 @@ import {
   Award,
   AlertCircle,
   RotateCcw,
+  Stethoscope,
+  Building2,
+  GraduationCap,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useInstructorStats, useInstructorCourses } from "@/hooks/useAcademy";
+import {
+  useInstructorStats,
+  useInstructorCourses,
+  useHealthInstructorDashboard,
+  useHealthGradingQueue,
+  isHealthCourse,
+} from "@/hooks/useAcademy";
 import { Link } from "react-router-dom";
 
 const InstructorDashboard = () => {
@@ -28,6 +39,26 @@ const InstructorDashboard = () => {
     isError: coursesError,
     refetch: refetchCourses,
   } = useInstructorCourses({ pageSize: 3 });
+  const { data: allInstructorCourses } = useInstructorCourses();
+
+  const hasHealthCourse = useMemo(() => {
+    const list = allInstructorCourses?.courses ?? coursesData?.courses;
+    return list?.some((c: any) => isHealthCourse(c)) ?? false;
+  }, [allInstructorCourses, coursesData]);
+
+  const { data: healthConsole } = useHealthInstructorDashboard(hasHealthCourse);
+  const { data: gradingQueue } = useHealthGradingQueue(hasHealthCourse);
+
+  const pendingGradingCount = useMemo(() => {
+    if (Array.isArray(gradingQueue)) return gradingQueue.length;
+    if (Array.isArray(gradingQueue?.items)) return gradingQueue.items.length;
+    return (
+      gradingQueue?.total ??
+      healthConsole?.pendingGradingCount ??
+      healthConsole?.gradingQueueCount ??
+      0
+    );
+  }, [gradingQueue, healthConsole]);
 
   const instructorStats =
     (stats as any)?.stats || (stats as any)?.data || stats;
@@ -259,44 +290,120 @@ const InstructorDashboard = () => {
             </div>
           </div>
 
-          {/* Quick Tasks / Notifications */}
+          {/* Right Column: Quick Actions + Health Program */}
           <div className="space-y-6">
-            <h2 className="text-xl font-heading font-semibold text-slate-900">
-              Quick Actions
-            </h2>
-            <div className="bg-white rounded-xl border border-border overflow-hidden">
-              <div className="p-2">
-                <button className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group">
-                  <div className="p-2 rounded-lg bg-[#EAF3F9] text-[#0A65A0] transition-colors group-hover:bg-[#0A65A0] group-hover:text-white">
-                    <PlusCircle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      Create Cohort
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Schedule a new student group
-                    </p>
-                  </div>
-                </button>
-                <Link
-                  to="/instructor/submissions"
-                  className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group"
-                >
-                  <div className="p-2 rounded-lg bg-[#FFF2E3] text-[#D77510] transition-colors group-hover:bg-[#D77510] group-hover:text-white">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      Grade Submissions
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      View all student work
-                    </p>
-                  </div>
-                </Link>
+            <div className="space-y-4">
+              <h2 className="text-xl font-heading font-semibold text-slate-900">
+                Quick Actions
+              </h2>
+              <div className="bg-white rounded-xl border border-border overflow-hidden">
+                <div className="p-2">
+                  <button className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group">
+                    <div className="p-2 rounded-lg bg-[#EAF3F9] text-[#0A65A0] transition-colors group-hover:bg-[#0A65A0] group-hover:text-white">
+                      <PlusCircle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">
+                        Create Cohort
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Schedule a new student group
+                      </p>
+                    </div>
+                  </button>
+                  <Link
+                    to="/instructor/submissions"
+                    className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group"
+                  >
+                    <div className="p-2 rounded-lg bg-[#FFF2E3] text-[#D77510] transition-colors group-hover:bg-[#D77510] group-hover:text-white">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-slate-900">
+                        Grade Submissions
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        View all student work
+                      </p>
+                    </div>
+                    {hasHealthCourse && pendingGradingCount > 0 && (
+                      <span className="text-[11px] font-semibold rounded-full min-w-[22px] h-5 flex items-center justify-center px-1.5 bg-[#FFF2E3] text-[#D77510]">
+                        {pendingGradingCount}
+                      </span>
+                    )}
+                  </Link>
+                </div>
               </div>
             </div>
+
+            {/* Health Program Quick Actions (WABON Compliance) */}
+            {hasHealthCourse && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xl font-heading font-semibold text-slate-900">
+                    Health Program
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <ShieldCheck className="w-3 h-3" />
+                    {healthConsole?.credentialStatus === "APPROVED"
+                      ? "RN Verified"
+                      : "WABON Active"}
+                  </span>
+                </div>
+                <div className="bg-white rounded-xl border border-border overflow-hidden">
+                  <div className="p-2">
+                    <Link
+                      to="/instructor/skills-lab"
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group"
+                    >
+                      <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 transition-colors group-hover:bg-emerald-600 group-hover:text-white">
+                        <Stethoscope className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-900">
+                          Skills Lab Checkoffs
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Review &amp; sign off 28 core competencies
+                        </p>
+                      </div>
+                    </Link>
+                    <Link
+                      to="/instructor/clinical"
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group"
+                    >
+                      <div className="p-2 rounded-lg bg-purple-50 text-purple-600 transition-colors group-hover:bg-purple-600 group-hover:text-white">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-900">
+                          Clinical Training
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Manage shifts &amp; attendance (40h target)
+                        </p>
+                      </div>
+                    </Link>
+                    <Link
+                      to="/instructor/gradebook"
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors text-left group"
+                    >
+                      <div className="p-2 rounded-lg bg-[#EAF3F9] text-[#0A65A0] transition-colors group-hover:bg-[#0A65A0] group-hover:text-white">
+                        <GraduationCap className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-slate-900">
+                          Health Gradebook
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Unit grades &amp; ≥ 80% pass threshold
+                        </p>
+                      </div>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

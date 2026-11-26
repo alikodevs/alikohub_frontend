@@ -9,8 +9,11 @@ import {
   useStudentDashboard,
   useSubmitExercise,
   useCourseReport,
+  isHealthCourse,
 } from "@/hooks/useAcademy";
 import { useMyTransactions } from "@/features/student/hooks/usePayment";
+import { useOrientationStatus } from "@/features/orientation/hooks/useOrientation";
+import { useMyAdmissionsApplication } from "@/features/admissions/hooks/useAdmissions";
 
 import { academyService } from "@/services/academyService";
 import { useUser, useLogout, usePortalMode } from "@/features/auth/hooks/useAuth";
@@ -70,6 +73,45 @@ interface CourseItem {
   content?: string;
 }
 
+const MASLOW_LEVELS = [
+  {
+    key: "physiological",
+    label: "Level 1 · Physiological Needs",
+    hint: "Airway, breathing, nutrition, hydration, elimination, comfort & rest",
+  },
+  {
+    key: "safety",
+    label: "Level 2 · Safety & Security",
+    hint: "Fall prevention, infection control, safe transfers & environment",
+  },
+  {
+    key: "loveBelonging",
+    label: "Level 3 · Love & Belongingness",
+    hint: "Family support, social connection, empathy & therapeutic trust",
+  },
+  {
+    key: "esteem",
+    label: "Level 4 · Esteem & Dignity",
+    hint: "Privacy, resident choice, independence & respectful care",
+  },
+  {
+    key: "selfActualization",
+    label: "Level 5 · Self-Actualization",
+    hint: "Personal goals, autonomy, meaningful activities & fulfillment",
+  },
+] as const;
+
+const parseMaslowAnswer = (raw?: string): Record<string, string> => {
+  if (!raw) return {};
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (parsed && typeof parsed === "object") return parsed as Record<string, string>;
+  } catch {
+    // ignore malformed draft
+  }
+  return {};
+};
+
 const LmsLearn = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -117,6 +159,9 @@ const LmsLearn = () => {
         localStorage.removeItem(key);
       }
     });
+    return () => {
+      Object.values(autosaveTimersRef.current).forEach(clearTimeout);
+    };
   }, []);
 
   const userInitials = user
@@ -141,6 +186,51 @@ const LmsLearn = () => {
     (enrollment &&
       (enrollment.status === "ACTIVE" || enrollment.status === "COMPLETED")) ||
     hasCompletedTransaction;
+
+  const isHealth = useMemo(() => isHealthCourse(course), [course]);
+
+  const rawCohortId = enrollment?.cohortId || enrollment?.cohort?.id;
+  const cohortId = rawCohortId ? Number(rawCohortId) : null;
+
+  const isInstructor =
+    user?.academyRole === "INSTRUCTOR" ||
+    user?.academyActiveRole === "INSTRUCTOR" ||
+    user?.globalRole === "ADMIN";
+  const { isAuditor } = usePortalMode();
+  const isPrivilegedReviewer =
+    isAuditor ||
+    isInstructor ||
+    user?.academyRole === "COMMISSION_AUDITOR" ||
+    user?.academyActiveRole === "COMMISSION_AUDITOR" ||
+    user?.globalRole === "ADMIN";
+  const isReadOnlyPreview = Boolean(isAuditor || (!isEnrolled && isPrivilegedReviewer));
+
+  const { data: orientationStatus } = useOrientationStatus(
+    isHealth && cohortId && !isPrivilegedReviewer ? cohortId : null,
+  );
+  const { data: myAdmissionsApp } = useMyAdmissionsApplication(
+    isHealth && cohortId && !isPrivilegedReviewer ? cohortId : null,
+  );
+
+  const isOrientationComplete =
+    !isHealth ||
+    isPrivilegedReviewer ||
+    !cohortId ||
+    Boolean(orientationStatus?.orientationCompleted);
+
+  const isAgreementSigned =
+    !isHealth ||
+    isPrivilegedReviewer ||
+    !cohortId ||
+    Boolean(
+      myAdmissionsApp?.agreementSigned ||
+        myAdmissionsApp?.agreementSignedAt ||
+        myAdmissionsApp?.agreementSignatureUrl ||
+        myAdmissionsApp?.agreementSignature,
+    );
+
+  const isUnitOneGateBlocked =
+    isHealth && !isPrivilegedReviewer && (!isOrientationComplete || !isAgreementSigned);
 
   const courseProgressData = dashboardData?.find(
     (d: any) => d.courseId === Number(id),
@@ -170,6 +260,12 @@ const LmsLearn = () => {
   const [examSessionId, setExamSessionId] = useState<string | number | null>(null);
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null);
   const [watchedVideos, setWatchedVideos] = useState<Set<string | number>>(new Set());
+  const [activeLessonSeconds, setActiveLessonSeconds] = useState(0);
+  const pendingSeatSecondsRef = useRef(0);
+  const lastBlurViolationAtRef = useRef(0);
+  const autosaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const [autosaveStatus, setAutosaveStatus] = useState<Record<string, "saving" | "saved" | "error">>({});
+  const [unitExamStatusData, setUnitExamStatusData] = useState<any>(null);
   const [quizResults, setQuizResults] = useState<
     Record<string, { isCorrect: boolean; correctAnswer?: string }>
   >({});
@@ -185,8 +281,72 @@ const LmsLearn = () => {
     isLastItem: false,
   });
 
+  const orderedModules = useMemo(() => {
+    const raw = course?.modules || [];
+    if (!isHealth) return raw;
+    return [...raw].sort((a: any, b: any) => {
+      const aNum = a.unitNumber ?? a.order ?? 999;
+      const bNum = b.unitNumber ?? b.order ?? 999;
+      return Number(aNum) - Number(bNum);
+    });
+  }, [course?.modules, isHealth]);
+
+  const hasModuleZero = useMemo(() => {
+    return orderedModules.some(
+      (m: any) =>
+        m.unitNumber === 0 || m.order === 0 || /orientation/i.test(m.title || ""),
+    );
+  }, [orderedModules]);
+
+  const isModuleUnitOneOrHigher = useCallback(
+    (mod: any, idx: number) => {
+      if (!isHealth) return false;
+      if (mod?.unitNumber !== undefined && mod?.unitNumber !== null) {
+        return Number(mod.unitNumber) >= 1;
+      }
+      if (hasModuleZero) return idx >= 1;
+      return true;
+    },
+    [isHealth, hasModuleZero],
+  );
+
+  const isContentHiddenByVisibility = useCallback(
+    (c: any) => {
+      if (!isHealth || isPrivilegedReviewer) return false;
+      const vis = String(c?.visibility || "").toUpperCase();
+      return vis === "HIDDEN" || vis === "INSTRUCTOR_ONLY" || vis === "STAFF_ONLY";
+    },
+    [isHealth, isPrivilegedReviewer],
+  );
+
+  const isKeyAnswerVideo = useCallback(
+    (c: any) => {
+      if (!isHealth) return false;
+      return (
+        c?.type === "VIDEO" &&
+        (/\bKEY\b/i.test(c?.title || "") ||
+          Boolean(c?.isAnswerKey) ||
+          Boolean(c?.metadata?.isKeyVideo))
+      );
+    },
+    [isHealth],
+  );
+
+  const isMaslowExercise = useCallback(
+    (ex: any) => {
+      if (!isHealth || !ex) return false;
+      return (
+        ex.type === "MASLOW_PYRAMID" ||
+        /maslow|pyramid|story/i.test(`${ex.title || ""} ${ex.question || ""}`) ||
+        Boolean(ex.metadata?.isMaslow) ||
+        ex.metadata?.activityType === "MASLOW_PYRAMID"
+      );
+    },
+    [isHealth],
+  );
+
   const isLastItemInModule = () => {
-    const currentModule = course?.modules?.find((m: any) =>
+    const currentModule = orderedModules.find((m: any) =>
       m.lessons?.some((l: any) => l.id === activeLessonId),
     );
     if (
@@ -214,18 +374,21 @@ const LmsLearn = () => {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const flatLessons = course?.modules?.flatMap((m) => m.lessons || []) || [];
+  const flatLessons = orderedModules.flatMap((m) => m.lessons || []) || [];
   const currentLessonIndex = flatLessons.findIndex(
     (l) => l.id === activeLessonId,
   );
   const activeLesson = flatLessons[currentLessonIndex];
 
   const allItems: CourseItem[] =
-    course?.modules?.flatMap(
+    orderedModules.flatMap(
       (m) =>
         m.lessons?.flatMap((l) => {
+          const visibleContents = (l.contents || []).filter(
+            (c) => !isContentHiddenByVisibility(c),
+          );
           const items: CourseItem[] =
-            l.contents?.map((c) => ({
+            visibleContents.map((c) => ({
               ...c,
               lessonId: l.id,
               moduleId: m.id,
@@ -365,12 +528,11 @@ const LmsLearn = () => {
 
   // Hydrate completed lessons from backend on mount
   useEffect(() => {
-    if (!course?.modules) return;
+    if (!course?.id || !orderedModules.length) return;
     let cancelled = false;
     (async () => {
       const completed = new Set<string>();
-      const lessons =
-        course.modules?.flatMap((m: any) => m.lessons || []) || [];
+      const lessons = orderedModules.flatMap((m: any) => m.lessons || []) || [];
       await Promise.all(
         lessons.map(async (lesson: any) => {
           try {
@@ -389,7 +551,7 @@ const LmsLearn = () => {
     return () => {
       cancelled = true;
     };
-  }, [course?.id]);
+  }, [course?.id, orderedModules.length]);
 
   // Hydrate completed contents from course report
   useEffect(() => {
@@ -411,7 +573,7 @@ const LmsLearn = () => {
     });
   }, [reportData]);
 
-  // Auto-select first item
+  // Auto-select first accessible item
   useEffect(() => {
     if (course && allItems.length > 0 && !activeItemId) {
       const firstItem = allItems[0];
@@ -420,49 +582,85 @@ const LmsLearn = () => {
       setActiveItemType(
         firstItem.itemType as "video" | "reading" | "quiz" | "pdf",
       );
-      if (course.modules?.[0]) {
-        setActiveModuleId(course.modules[0].id);
+      if (orderedModules[0]) {
+        setActiveModuleId(orderedModules[0].id);
       }
     }
-  }, [course, activeItemId, allItems]);
+  }, [course, activeItemId, allItems, orderedModules]);
 
   // Keep activeModuleId synchronized with activeLesson
   useEffect(() => {
-    if (activeLessonId && course?.modules) {
-      const parentModule = course.modules.find((m) =>
+    if (activeLessonId && orderedModules.length) {
+      const parentModule = orderedModules.find((m) =>
         m.lessons?.some((l) => String(l.id) === String(activeLessonId)),
       );
       if (parentModule) {
         setActiveModuleId(parentModule.id);
       }
     }
-  }, [activeLessonId, course?.modules]);
+  }, [activeLessonId, orderedModules]);
 
   const currentModule =
-    course?.modules?.find(
+    orderedModules.find(
       (m) => String(m.id) === String(activeModuleId),
     ) ||
-    course?.modules?.find((m) =>
+    orderedModules.find((m) =>
       m.lessons?.some((l) => String(l.id) === String(activeLessonId)),
     ) ||
-    course?.modules?.[0];
+    orderedModules[0];
 
-  const currentModuleIndex = course?.modules?.findIndex(
-    (m) => String(m.id) === String(currentModule?.id),
-  ) ?? 0;
+  const currentModuleIndex = Math.max(
+    0,
+    orderedModules.findIndex((m) => String(m.id) === String(currentModule?.id)),
+  );
 
-  const isInstructor =
-    user?.academyRole === "INSTRUCTOR" ||
-    user?.academyActiveRole === "INSTRUCTOR" ||
-    user?.globalRole === "ADMIN";
-  const { isAuditor } = usePortalMode();
-  const isPrivilegedReviewer =
-    isAuditor ||
-    isInstructor ||
-    user?.academyRole === "COMMISSION_AUDITOR" ||
-    user?.academyActiveRole === "COMMISSION_AUDITOR" ||
-    user?.globalRole === "ADMIN";
-  const isReadOnlyPreview = Boolean(isAuditor || (!isEnrolled && isPrivilegedReviewer));
+  // Check whether a lesson's exercises have been submitted (unlocks KEY answer videos in HEALTH courses)
+  const isLessonExerciseSubmitted = useCallback(
+    (targetLessonId?: string | number | null) => {
+      if (!targetLessonId) return true;
+      const targetLesson = flatLessons.find(
+        (l) => String(l.id) === String(targetLessonId),
+      );
+      const lessonExs = targetLesson?.exercises || [];
+      if (lessonExs.length === 0) return true;
+      if (String(targetLessonId) === String(activeLessonId) && quizSubmitted) {
+        return true;
+      }
+      const reportLesson = reportData
+        ?.flatMap((m: any) => m.lessons || [])
+        .find((l: any) => Number(l.lessonId) === Number(targetLessonId));
+      return lessonExs.every((ex: any) => {
+        const detailed = detailedExercisesMap[ex.id] || ex;
+        const rEx = reportLesson?.exercises?.find(
+          (rex: any) => Number(rex.exerciseId) === Number(ex.id),
+        );
+        return Boolean(
+          detailed?.mySubmission ||
+            detailed?.submission ||
+            quizResults[ex.id] ||
+            rEx?.answer ||
+            rEx?.status === "GRADED" ||
+            rEx?.status === "COMPLETED" ||
+            rEx?.status === "SUBMITTED",
+        );
+      });
+    },
+    [flatLessons, activeLessonId, quizSubmitted, reportData, detailedExercisesMap, quizResults],
+  );
+
+  const isContentLockedUntilSubmitted = useCallback(
+    (c: any, targetLessonId?: string | number | null) => {
+      if (!isHealth || isPrivilegedReviewer || !c) return false;
+      const vis = String(c?.visibility || "").toUpperCase();
+      const requiresSubmit =
+        isKeyAnswerVideo(c) ||
+        vis === "AFTER_SUBMISSION" ||
+        vis === "LOCKED_UNTIL_SUBMITTED";
+      if (!requiresSubmit) return false;
+      return !isLessonExerciseSubmitted(targetLessonId ?? c.lessonId);
+    },
+    [isHealth, isPrivilegedReviewer, isKeyAnswerVideo, isLessonExerciseSubmitted],
+  );
 
   // WAC Crosswalk readings hook
   const { data: lessonReadings } = useLessonReadings(activeLessonId);
@@ -489,6 +687,7 @@ const LmsLearn = () => {
           sub?.answer ||
           reportExercise?.answer ||
           ex.userAnswer;
+        const draftAnswer = sub?.draftAnswer || ex.draftAnswer;
         const isCompletedState =
           !!storedAnswer ||
           sub?.status === "GRADED" ||
@@ -511,6 +710,11 @@ const LmsLearn = () => {
             isCorrect,
             correctAnswer: ex.correctAnswer || sub?.correctAnswer,
           };
+        } else if (draftAnswer) {
+          answers[ex.id] =
+            typeof draftAnswer === "string"
+              ? draftAnswer
+              : JSON.stringify(draftAnswer);
         }
       });
 
@@ -526,7 +730,7 @@ const LmsLearn = () => {
       } else if (!isLoadingSubmissions) {
         setQuizSubmitted(false);
         setQuizScore(0);
-        setSelectedAnswers({});
+        setSelectedAnswers((prev) => ({ ...answers, ...prev }));
         setQuizResults({});
       }
     }
@@ -538,42 +742,144 @@ const LmsLearn = () => {
     detailedExercisesLoaded,
   ]);
 
-  // Exam Security: Monitor tab switches / window blur during exam
+  // Pre-quiz Exam Security check by unit (HEALTH courses only)
+  useEffect(() => {
+    if (!isHealth || activeItemType !== "quiz" || !course?.id || isReadOnlyPreview) return;
+    let cancelled = false;
+    examSecurityService
+      .getCourseStatusByUnit(course.id)
+      .then((data) => {
+        if (!cancelled) setUnitExamStatusData(data);
+      })
+      .catch((err) => {
+        console.warn("[ExamSecurity] Unit pre-quiz check failed:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isHealth, activeItemType, course?.id, activeLessonId, isReadOnlyPreview]);
+
+  const currentUnitExamStatus = useMemo(() => {
+    if (!isHealth || !unitExamStatusData) return null;
+    const list = Array.isArray(unitExamStatusData)
+      ? unitExamStatusData
+      : unitExamStatusData?.units || unitExamStatusData?.items || [];
+    if (!Array.isArray(list)) return null;
+    return (
+      list.find(
+        (u: any) =>
+          (currentModule?.id && String(u.moduleId) === String(currentModule.id)) ||
+          (currentModule?.unitNumber !== undefined &&
+            Number(u.unitNumber) === Number(currentModule.unitNumber)) ||
+          (activeLessonId && String(u.lessonId) === String(activeLessonId)),
+      ) || null
+    );
+  }, [isHealth, unitExamStatusData, currentModule?.id, currentModule?.unitNumber, activeLessonId]);
+
+  const isUnitExamBlockedBySecurity = Boolean(
+    isHealth &&
+      !isPrivilegedReviewer &&
+      !quizSubmitted &&
+      currentUnitExamStatus &&
+      (currentUnitExamStatus.isLocked === true ||
+        currentUnitExamStatus.locked === true ||
+        currentUnitExamStatus.canAttempt === false ||
+        currentUnitExamStatus.eligible === false),
+  );
+
+  // Exam Security: Monitor tab switches & window blur during active exams
   useEffect(() => {
     if (activeItemType !== "quiz" || quizSubmitted || !isExamAttested || isReadOnlyPreview) return;
 
+    const recordFocusLoss = () => {
+      const now = Date.now();
+      if (now - lastBlurViolationAtRef.current < 1000) return;
+      lastBlurViolationAtRef.current = now;
+
+      setTabSwitchViolations((prev) => {
+        const updated = prev + 1;
+        toast.error(
+          `Security Notice: Window focus lost. Incident #${updated} recorded for faculty review.`,
+        );
+        if (examSessionId) {
+          examSecurityService
+            .recordTabBlur({
+              sessionId: examSessionId,
+            })
+            .catch((err: any) => {
+              console.warn("[ExamSecurity] Tab blur event logging failed:", err);
+            });
+        }
+        return updated;
+      });
+    };
+
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        setTabSwitchViolations((prev) => {
-          const updated = prev + 1;
-          toast.error(
-            `Security Notice: Window focus lost. Incident #${updated} recorded for faculty review.`,
-          );
-          if (examSessionId) {
-            examSecurityService
-              .recordTabBlur({
-                sessionId: examSessionId,
-              })
-              .catch((err: any) => {
-                console.warn("[ExamSecurity] Tab blur event logging failed:", err);
-              });
-          }
-          return updated;
-        });
-      }
+      if (document.hidden) recordFocusLoss();
+    };
+
+    const handleWindowBlur = () => {
+      if (isHealth) recordFocusLoss();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (isHealth) {
+      window.addEventListener("blur", handleWindowBlur);
+    }
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (isHealth) {
+        window.removeEventListener("blur", handleWindowBlur);
+      }
     };
-  }, [activeItemType, quizSubmitted, isExamAttested, examSessionId, isReadOnlyPreview]);
+  }, [activeItemType, quizSubmitted, isExamAttested, examSessionId, isReadOnlyPreview, isHealth]);
 
-  // Active Seat-Time Heartbeat Engine (60s interval, skipped in read-only inspection mode)
+  // Active Seat-Time Tracking & Heartbeat Engine
+  // HEALTH courses: track focused seconds for 30s video gate and pulse only when !document.hidden && document.hasFocus() (capped <= 120s)
+  useEffect(() => {
+    setActiveLessonSeconds(0);
+    pendingSeatSecondsRef.current = 0;
+  }, [activeLessonId, isHealth]);
+
+  useEffect(() => {
+    if (!isHealth || !activeLessonId || !course?.id || isReadOnlyPreview) return;
+
+    const tick = setInterval(() => {
+      if (!document.hidden && document.hasFocus()) {
+        setActiveLessonSeconds((prev) => prev + 1);
+        pendingSeatSecondsRef.current = Math.min(120, pendingSeatSecondsRef.current + 1);
+      }
+    }, 1000);
+
+    return () => clearInterval(tick);
+  }, [isHealth, activeLessonId, course?.id, isReadOnlyPreview]);
+
   useEffect(() => {
     if (!activeLessonId || !course?.id || isReadOnlyPreview) return;
 
     const pulseInterval = setInterval(() => {
+      if (isHealth) {
+        // HEALTH: only send heartbeat when tab is focused, capped <= 120s
+        if (document.hidden || !document.hasFocus()) return;
+        const activeSeconds = Math.min(120, Math.max(1, pendingSeatSecondsRef.current || 60));
+        pendingSeatSecondsRef.current = 0;
+        wabonComplianceService
+          .recordSeatTimeHeartbeat({
+            lessonId: activeLessonId,
+            courseId: course.id,
+            ...(activeItem?.id && !isNaN(Number(activeItem.id))
+              ? { contentId: Number(activeItem.id) }
+              : {}),
+            activeSeconds,
+            idleSeconds: 0,
+          })
+          .catch((err: any) => {
+            console.warn("[SeatTime] Heartbeat sync failed:", err?.message || err);
+          });
+        return;
+      }
+
+      // GENERAL courses: preserve existing heartbeat behavior unchanged
       const isFocused = !document.hidden;
       wabonComplianceService
         .recordSeatTimeHeartbeat({
@@ -591,7 +897,7 @@ const LmsLearn = () => {
     }, 60000);
 
     return () => clearInterval(pulseInterval);
-  }, [activeLessonId, course?.id, activeItem?.id, isReadOnlyPreview]);
+  }, [isHealth, activeLessonId, course?.id, activeItem?.id, isReadOnlyPreview]);
 
   // WAC 246-841A-440 Exam Security: Timed countdown session
   useEffect(() => {
@@ -635,11 +941,109 @@ const LmsLearn = () => {
     return false;
   };
 
+  const checkLessonCompleted = (lessonId: string | number) => {
+    const key = String(lessonId);
+    if (completedLessons.has(key)) return true;
+    if (!reportData) return false;
+    for (const moduleObj of reportData) {
+      if (moduleObj.lessons) {
+        const found = moduleObj.lessons.find(
+          (l: any) => Number(l.lessonId) === Number(lessonId),
+        );
+        if (found && found.status === "COMPLETED") return true;
+      }
+    }
+    return false;
+  };
+
+  const isLessonCompleted = activeLessonId
+    ? checkLessonCompleted(activeLessonId)
+    : false;
+
+  const isLessonUnlocked = useCallback(
+    (targetLessonId: number | string) => {
+      if (isPrivilegedReviewer) return true;
+      if (isUnitOneGateBlocked) {
+        const modIdx = orderedModules.findIndex((m) =>
+          m.lessons?.some((l) => String(l.id) === String(targetLessonId)),
+        );
+        const mod = modIdx >= 0 ? orderedModules[modIdx] : null;
+        if (mod && isModuleUnitOneOrHigher(mod, modIdx)) {
+          return false;
+        }
+      }
+      const targetIndex = flatLessons.findIndex(
+        (l) => String(l.id) === String(targetLessonId),
+      );
+      if (targetIndex <= 0) return true;
+      for (let i = 0; i < targetIndex; i++) {
+        if (!checkLessonCompleted(flatLessons[i].id)) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [
+      flatLessons,
+      orderedModules,
+      completedLessons,
+      reportData,
+      isPrivilegedReviewer,
+      isUnitOneGateBlocked,
+      isModuleUnitOneOrHigher,
+    ],
+  );
+
+  const hasUnfinishedVideoInLesson = useMemo(() => {
+    if (isPrivilegedReviewer) return false;
+    if (!activeLesson?.contents || !Array.isArray(activeLesson.contents)) return false;
+    return activeLesson.contents.some(
+      (c: any) =>
+        c.type === "VIDEO" &&
+        !isContentHiddenByVisibility(c) &&
+        !isContentLockedUntilSubmitted(c, activeLesson.id) &&
+        !isContentCompleted(c.id) &&
+        !watchedVideos.has(c.id),
+    );
+  }, [
+    activeLesson,
+    completedContents,
+    watchedVideos,
+    isPrivilegedReviewer,
+    isContentHiddenByVisibility,
+    isContentLockedUntilSubmitted,
+  ]);
+
+  const hasActiveVideoInLesson = useMemo(() => {
+    if (!activeLesson?.contents || !Array.isArray(activeLesson.contents)) return false;
+    return activeLesson.contents.some(
+      (c: any) =>
+        c.type === "VIDEO" &&
+        !isContentHiddenByVisibility(c) &&
+        !isContentLockedUntilSubmitted(c, activeLesson.id),
+    );
+  }, [activeLesson, isContentHiddenByVisibility, isContentLockedUntilSubmitted]);
+
+  const needsMoreVideoSeatTime = Boolean(
+    isHealth && !isPrivilegedReviewer && hasActiveVideoInLesson && activeLessonSeconds < 30,
+  );
+
   const handleMarkContentComplete = async (contentItem?: any) => {
     if (isReadOnlyPreview) return;
     const item = contentItem || activeItem;
     if (!item || !course?.id) return;
     if (item.itemType === "quiz" || item.itemType === "discussion") return;
+    if (
+      isHealth &&
+      !isPrivilegedReviewer &&
+      (item.itemType === "video" || item.type === "VIDEO") &&
+      activeLessonSeconds < 30
+    ) {
+      toast.error(
+        `Please watch actively for at least 30 seconds (${activeLessonSeconds}s / 30s) before completing this video.`,
+      );
+      return;
+    }
 
     const contentId = Number(item.id);
     if (!contentId || isNaN(contentId)) return;
@@ -680,55 +1084,14 @@ const LmsLearn = () => {
     }
   };
 
-  const checkLessonCompleted = (lessonId: string | number) => {
-    const key = String(lessonId);
-    if (completedLessons.has(key)) return true;
-    if (!reportData) return false;
-    for (const moduleObj of reportData) {
-      if (moduleObj.lessons) {
-        const found = moduleObj.lessons.find(
-          (l: any) => Number(l.lessonId) === Number(lessonId),
-        );
-        if (found && found.status === "COMPLETED") return true;
-      }
-    }
-    return false;
-  };
-
-  const isLessonCompleted = activeLessonId
-    ? checkLessonCompleted(activeLessonId)
-    : false;
-
-  const isLessonUnlocked = useCallback(
-    (targetLessonId: number | string) => {
-      if (isPrivilegedReviewer) return true;
-      const targetIndex = flatLessons.findIndex(
-        (l) => String(l.id) === String(targetLessonId),
-      );
-      if (targetIndex <= 0) return true;
-      for (let i = 0; i < targetIndex; i++) {
-        if (!checkLessonCompleted(flatLessons[i].id)) {
-          return false;
-        }
-      }
-      return true;
-    },
-    [flatLessons, completedLessons, reportData, isPrivilegedReviewer],
-  );
-
-  const hasUnfinishedVideoInLesson = useMemo(() => {
-    if (isPrivilegedReviewer) return false;
-    if (!activeLesson?.contents || !Array.isArray(activeLesson.contents)) return false;
-    return activeLesson.contents.some(
-      (c: any) =>
-        c.type === "VIDEO" &&
-        !isContentCompleted(c.id) &&
-        !watchedVideos.has(c.id),
-    );
-  }, [activeLesson, completedContents, watchedVideos, isPrivilegedReviewer]);
-
   const handleMarkComplete = () => {
     if (isReadOnlyPreview || !course?.id) return;
+    if (needsMoreVideoSeatTime) {
+      toast.error(
+        `Please engage with this video lesson for at least 30s of active seat-time (${activeLessonSeconds}s / 30s) before marking complete.`,
+      );
+      return;
+    }
     if (hasUnfinishedVideoInLesson) {
       toast.error("Please watch all video content before marking the lesson complete.");
       return;
@@ -874,6 +1237,37 @@ const LmsLearn = () => {
 
   const handleOptionSelect = (exerciseId: string, option: string) => {
     setSelectedAnswers((prev) => ({ ...prev, [exerciseId]: option }));
+  };
+
+  const handleMaslowLevelChange = (
+    exerciseId: string,
+    levelKey: string,
+    value: string,
+  ) => {
+    setSelectedAnswers((prev) => {
+      const currentObj = parseMaslowAnswer(prev[exerciseId]);
+      const updatedObj = { ...currentObj, [levelKey]: value };
+      const serialized = JSON.stringify(updatedObj);
+
+      if (isHealth && !quizSubmitted && !isReadOnlyPreview) {
+        if (autosaveTimersRef.current[exerciseId]) {
+          clearTimeout(autosaveTimersRef.current[exerciseId]);
+        }
+        setAutosaveStatus((s) => ({ ...s, [exerciseId]: "saving" }));
+        autosaveTimersRef.current[exerciseId] = setTimeout(() => {
+          academyService
+            .autosaveExercise(exerciseId, updatedObj)
+            .then(() => {
+              setAutosaveStatus((s) => ({ ...s, [exerciseId]: "saved" }));
+            })
+            .catch(() => {
+              setAutosaveStatus((s) => ({ ...s, [exerciseId]: "error" }));
+            });
+        }, 800);
+      }
+
+      return { ...prev, [exerciseId]: serialized };
+    });
   };
 
   const renderRequiredReadings = (
@@ -1139,6 +1533,96 @@ const LmsLearn = () => {
 
   // ── Content renderer ──────────────────────────────────────────────────────
   const renderActiveContent = () => {
+    if (
+      isHealth &&
+      isUnitOneGateBlocked &&
+      activeLessonId &&
+      isModuleUnitOneOrHigher(currentModule, currentModuleIndex)
+    ) {
+      return (
+        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-8 text-center space-y-5 max-w-2xl mx-auto my-6">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+              WABON Compliance Gate
+            </Badge>
+            <h3 className="text-lg font-heading font-bold text-slate-900 m-0">
+              Complete Orientation &amp; Enrollment Agreement to Unlock Unit 1+
+            </h3>
+            <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+              Module 0 remains accessible, while Units 1–9 require both your Orientation Checklist and signed Enrollment Agreement.
+            </p>
+          </div>
+          <div className="max-w-sm mx-auto rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Orientation Checklist</span>
+              <span className={isOrientationComplete ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                {isOrientationComplete ? "Completed" : "Incomplete"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Enrollment Agreement</span>
+              <span className={isAgreementSigned ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                {isAgreementSigned ? "Signed" : "Pending Signature"}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {!isOrientationComplete && (
+              <Button
+                onClick={() =>
+                  navigate(
+                    `/orientation?cohortId=${cohortId}&redirect=${encodeURIComponent(`/learn/${course.id}`)}`,
+                  )
+                }
+                className="bg-[#0A65A0] hover:bg-[#084B78] text-white text-xs font-semibold rounded-xl h-9 px-4"
+              >
+                Go to Orientation
+              </Button>
+            )}
+            {!isAgreementSigned && (
+              <Button
+                variant="outline"
+                onClick={() => navigate(`/admissions?cohortId=${cohortId}`)}
+                className="border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold rounded-xl h-9 px-4"
+              >
+                Sign Agreement
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (
+      isHealth &&
+      activeItem &&
+      activeItemType !== "quiz" &&
+      activeItemType !== "discussion" &&
+      isContentLockedUntilSubmitted(activeItem, activeLessonId)
+    ) {
+      return (
+        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-8 text-center space-y-4 max-w-2xl mx-auto my-6">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-bold uppercase">
+              Answer Key Locked
+            </Badge>
+            <h3 className="text-base font-heading font-bold text-slate-900 m-0">
+              {activeItem.title}
+            </h3>
+            <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+              Submit this lesson&apos;s activity or quiz first to unlock the KEY answer video and solution walkthrough.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     // ── Quiz ─────────────────────────────────────────────────────────────
     if (activeItemType === "quiz") {
       const rawExercises = detailedExercises || [];
@@ -1208,8 +1692,61 @@ const LmsLearn = () => {
             )}
           </div>
 
+          {/* Pre-quiz Unit Security Check (HEALTH courses only) */}
+          {isHealth && currentUnitExamStatus && !quizSubmitted && (
+            <div
+              className={cn(
+                "rounded-xl border p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+                isUnitExamBlockedBySecurity
+                  ? "bg-rose-50 border-rose-200 text-rose-900"
+                  : "bg-blue-50/70 border-blue-200 text-blue-900",
+              )}
+            >
+              <div className="flex items-start gap-2.5">
+                {isUnitExamBlockedBySecurity ? (
+                  <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <span className="font-bold block">
+                    {isUnitExamBlockedBySecurity
+                      ? "Unit Exam Pre-Check Blocked"
+                      : "WABON Pre-Quiz Security Check Passed"}
+                  </span>
+                  <span className="text-[11px]">
+                    {currentUnitExamStatus.blockedReason ||
+                      currentUnitExamStatus.message ||
+                      (isUnitExamBlockedBySecurity
+                        ? "This unit assessment is currently locked by exam security rules."
+                        : "Tab-switch and window-blur telemetry will be logged during this assessment.")}
+                  </span>
+                </div>
+              </div>
+              {currentUnitExamStatus.attemptsUsed !== undefined && (
+                <Badge variant="outline" className="bg-white text-[10px] font-semibold shrink-0">
+                  Attempts: {currentUnitExamStatus.attemptsUsed}
+                  {currentUnitExamStatus.maxAttempts
+                    ? ` / ${currentUnitExamStatus.maxAttempts}`
+                    : ""}
+                </Badge>
+              )}
+            </div>
+          )}
+
           {/* Student Identity Verification Gate */}
-          {!quizSubmitted && !isExamAttested ? (
+          {isUnitExamBlockedBySecurity ? (
+            <div className="rounded-2xl bg-white border border-rose-200 p-8 text-center space-y-3 shadow-xs">
+              <Lock className="w-8 h-8 text-rose-500 mx-auto" />
+              <h4 className="text-sm font-bold text-slate-900 m-0">
+                Quiz Locked by Unit Exam Security
+              </h4>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
+                {currentUnitExamStatus?.blockedReason ||
+                  "You cannot begin this unit assessment right now. Please contact your instructor if you need a reset."}
+              </p>
+            </div>
+          ) : !quizSubmitted && !isExamAttested ? (
             <ExamIdentityVerificationCard
               user={user}
               questionsCount={exercisesList.length}
@@ -1297,7 +1834,65 @@ const LmsLearn = () => {
                       </div>
                     )}
 
-                    {options.length === 0 ? (
+                    {isMaslowExercise(exercise) ? (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-semibold text-[#0A65A0] uppercase tracking-wider">
+                            Maslow&apos;s Hierarchy of Needs · 5-Level Pyramid Response
+                          </label>
+                          {autosaveStatus[exercise.id] === "saving" && (
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              Saving draft...
+                            </span>
+                          )}
+                          {autosaveStatus[exercise.id] === "saved" && (
+                            <span className="text-[11px] text-emerald-600 font-semibold">
+                              Autosaved
+                            </span>
+                          )}
+                          {autosaveStatus[exercise.id] === "error" && (
+                            <span className="text-[11px] text-rose-600 font-medium">
+                              Autosave failed
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-2.5">
+                          {MASLOW_LEVELS.map((lvl) => {
+                            const maslowValues = parseMaslowAnswer(
+                              selectedAnswers[exercise.id],
+                            );
+                            return (
+                              <div
+                                key={lvl.key}
+                                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-1.5"
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                                  <span className="text-xs font-bold text-slate-800">
+                                    {lvl.label}
+                                  </span>
+                                  <span className="text-[11px] text-slate-500">
+                                    {lvl.hint}
+                                  </span>
+                                </div>
+                                <textarea
+                                  value={maslowValues[lvl.key] || ""}
+                                  disabled={quizSubmitted || isReadOnlyPreview}
+                                  onChange={(e) =>
+                                    handleMaslowLevelChange(
+                                      exercise.id,
+                                      lvl.key,
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder={`Identify resident needs and CNA actions for ${lvl.label}...`}
+                                  className="w-full min-h-[68px] text-xs bg-white rounded-lg border border-slate-200 p-2.5 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : options.length === 0 ? (
                       <div className="space-y-2">
                         <label className="text-[11px] font-medium text-slate-500 uppercase tracking-wider block">
                           Your Clinical Response
@@ -1411,11 +2006,23 @@ const LmsLearn = () => {
                 <div className="flex justify-center pt-3">
                   <Button
                     onClick={() => {
-                      const allAnswered = exercisesList.every(
-                        (ex: any) => selectedAnswers[ex.id],
-                      );
+                      const allAnswered = exercisesList.every((ex: any) => {
+                        const val = selectedAnswers[ex.id];
+                        if (!val) return false;
+                        if (isMaslowExercise(ex)) {
+                          const parsed = parseMaslowAnswer(val);
+                          return MASLOW_LEVELS.every(
+                            (lvl) => (parsed[lvl.key] || "").trim().length > 0,
+                          );
+                        }
+                        return String(val).trim().length > 0;
+                      });
                       if (!allAnswered) {
-                        toast.error("Please answer all questions.");
+                        toast.error(
+                          exercisesList.some((ex: any) => isMaslowExercise(ex))
+                            ? "Please complete all 5 Maslow levels and questions before submitting."
+                            : "Please answer all questions.",
+                        );
                         return;
                       }
                       (async () => {
@@ -1548,12 +2155,20 @@ const LmsLearn = () => {
                   src={getFullUrl((activeItem as any)?.url) || undefined}
                   controls
                   controlsList="nodownload"
+                  disablePictureInPicture={isHealth && (activeItem as any)?.isDownloadable === false}
+                  onContextMenu={
+                    isHealth && (activeItem as any)?.isDownloadable === false
+                      ? (e) => e.preventDefault()
+                      : undefined
+                  }
                   className="absolute inset-0 w-full h-full object-contain z-10 bg-slate-950"
                   onEnded={() => {
                     if (activeItem?.id) {
                       setWatchedVideos((prev) => new Set(prev).add(activeItem.id));
                     }
-                    handleMarkContentComplete(activeItem);
+                    if (!isHealth || isPrivilegedReviewer || activeLessonSeconds >= 30) {
+                      handleMarkContentComplete(activeItem);
+                    }
                   }}
                 />
               )}
@@ -1561,7 +2176,7 @@ const LmsLearn = () => {
 
             {/* Video completion action bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl mb-6">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 {isContentCompleted(activeItem?.id) ? (
                   <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -1569,10 +2184,17 @@ const LmsLearn = () => {
                   </div>
                 ) : (
                   <span className="text-xs text-slate-500 font-medium">
-                    {watchedVideos.has(activeItem?.id) || isPrivilegedReviewer
-                      ? "Video watched. Click to record completion."
-                      : "Please watch the video completely to record completion."}
+                    {isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30
+                      ? `Active focus required: ${activeLessonSeconds}s / 30s minimum before completion.`
+                      : watchedVideos.has(activeItem?.id) || isPrivilegedReviewer
+                        ? "Video watched. Click to record completion."
+                        : "Please watch the video completely to record completion."}
                   </span>
+                )}
+                {isHealth && (activeItem as any)?.isDownloadable === false && (
+                  <Badge variant="outline" className="text-[10px] bg-white text-slate-500">
+                    Download Disabled
+                  </Badge>
                 )}
               </div>
               {!isContentCompleted(activeItem?.id) && (
@@ -1581,7 +2203,8 @@ const LmsLearn = () => {
                   onClick={() => handleMarkContentComplete(activeItem)}
                   disabled={
                     updateContentMutation.isPending ||
-                    (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer)
+                    (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer) ||
+                    (isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30)
                   }
                   className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -1807,13 +2430,13 @@ const LmsLearn = () => {
     // ── Unit Discussion Forum (WAC 246-841A-440) ───────────────────────────
     if (activeItemType === "discussion") {
       const activeMod =
-        course?.modules?.find(
+        orderedModules.find(
           (m) => String(m.id) === String(activeModuleId),
         ) ||
-        course?.modules?.find((m) =>
+        orderedModules.find((m) =>
           m.lessons?.some((l) => String(l.id) === String(activeLessonId)),
         ) ||
-        course?.modules?.[0];
+        orderedModules[0];
 
       return (
         <div className="space-y-6 pb-20 w-full">
@@ -1838,6 +2461,7 @@ const LmsLearn = () => {
                   moduleId={activeMod.id}
                   isInstructor={isInstructor}
                   canCreateTopic={false}
+                  enforcePostFirst={isHealth}
                   className="w-full"
                 />
               ) : (
@@ -1862,6 +2486,7 @@ const LmsLearn = () => {
           <PdfViewer
             url={getFullUrl((activeItem as any)?.url || activeItem?.content)}
             title={activeItem?.title || "Document"}
+            isDownloadable={isHealth ? (activeItem as any)?.isDownloadable !== false : true}
             onClose={() => setIsPdfViewerOpen(false)}
           />
         )}
@@ -1919,7 +2544,12 @@ const LmsLearn = () => {
 
           {/* Unit pill */}
           <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hidden lg:inline-flex items-center shrink-0">
-            Unit {currentModuleIndex + 1} · {currentModule?.title || "Module"}
+            {isHealth && (currentModule as any)?.unitNumber !== undefined
+              ? (currentModule as any).unitNumber === 0
+                ? "Module 0"
+                : `Unit ${(currentModule as any).unitNumber}`
+              : `Unit ${currentModuleIndex + 1}`}{" "}
+            · {currentModule?.title || "Module"}
           </span>
 
           {isReadOnlyPreview && (
@@ -2094,9 +2724,9 @@ const LmsLearn = () => {
 
           {/* Module & Lesson Outline list */}
           <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4" aria-label="Course lessons">
-            {course.modules?.map((module) => {
+            {orderedModules.map((module: any, moduleIdx: number) => {
               const moduleLessons = module.lessons || [];
-              const completedInMod = moduleLessons.filter((l) =>
+              const completedInMod = moduleLessons.filter((l: any) =>
                 checkLessonCompleted(l.id),
               ).length;
               const totalInMod = moduleLessons.length;
@@ -2106,35 +2736,68 @@ const LmsLearn = () => {
                   : completedInMod > 0
                     ? "IN_PROGRESS"
                     : "NOT_STARTED";
+              const unitLabel =
+                isHealth && module.unitNumber !== undefined && module.unitNumber !== null
+                  ? Number(module.unitNumber) === 0
+                    ? "Module 0"
+                    : `Unit ${module.unitNumber}`
+                  : null;
+              const hasTargetHours =
+                isHealth &&
+                ((module.targetTheoryHours ?? 0) > 0 || (module.targetLabHours ?? 0) > 0);
+              const moduleGateLocked =
+                isUnitOneGateBlocked && isModuleUnitOneOrHigher(module, moduleIdx);
 
               return (
                 <div key={module.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1 mb-1">
+                  <div className="flex items-center justify-between px-1 mb-0.5 gap-2">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate m-0">
+                      {unitLabel ? `${unitLabel} · ` : ""}
                       {module.title} · {completedInMod}/{totalInMod}
                     </p>
                     <span
                       className={cn(
                         "text-[9px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0",
-                        moduleStatus === "COMPLETED"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : moduleStatus === "IN_PROGRESS"
-                            ? "bg-blue-50 text-blue-700 border border-blue-200"
-                            : "bg-slate-100 text-slate-500",
+                        moduleGateLocked
+                          ? "bg-amber-50 text-amber-700 border border-amber-200"
+                          : moduleStatus === "COMPLETED"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : moduleStatus === "IN_PROGRESS"
+                              ? "bg-blue-50 text-blue-700 border border-blue-200"
+                              : "bg-slate-100 text-slate-500",
                       )}
                     >
-                      {moduleStatus === "COMPLETED"
-                        ? "Done"
-                        : moduleStatus === "IN_PROGRESS"
-                          ? `${completedInMod}/${totalInMod}`
-                          : "Start"}
+                      {moduleGateLocked
+                        ? "Locked"
+                        : moduleStatus === "COMPLETED"
+                          ? "Done"
+                          : moduleStatus === "IN_PROGRESS"
+                            ? `${completedInMod}/${totalInMod}`
+                            : "Start"}
                     </span>
                   </div>
+                  {hasTargetHours && (
+                    <div className="flex items-center gap-1.5 px-1 pb-1">
+                      {(module.targetTheoryHours ?? 0) > 0 && (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-blue-50 text-[#0A65A0] border border-blue-100">
+                          {module.targetTheoryHours}h Theory
+                        </span>
+                      )}
+                      {(module.targetLabHours ?? 0) > 0 && (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
+                          {module.targetLabHours}h Lab
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-                  {module.lessons?.map((lesson) => {
+                  {module.lessons?.map((lesson: any) => {
                     const isActiveLesson = activeLessonId === lesson.id;
                     const isFinished = checkLessonCompleted(lesson.id);
                     const isUnlocked = isLessonUnlocked(lesson.id);
+                    const visibleLessonContents = (lesson.contents || []).filter(
+                      (c: any) => !isContentHiddenByVisibility(c),
+                    );
 
                     return (
                       <div key={lesson.id} className="space-y-1">
@@ -2180,13 +2843,23 @@ const LmsLearn = () => {
                         {/* Sub-items when lesson is active */}
                         {isActiveLesson && (
                           <div className="flex flex-col gap-1 pl-4 pr-1 py-1">
-                            {lesson.contents?.map((content) => {
+                            {visibleLessonContents.map((content: any) => {
                               const isActiveItem = activeItemId === content.id;
                               const isContentDone = isContentCompleted(content.id);
+                              const isItemLocked = isContentLockedUntilSubmitted(
+                                content,
+                                lesson.id,
+                              );
                               return (
                                 <button
                                   key={content.id}
                                   onClick={() => {
+                                    if (isItemLocked) {
+                                      toast.info(
+                                        "Submit the lesson activity first to unlock this KEY answer video.",
+                                      );
+                                      return;
+                                    }
                                     setActiveItemId(content.id);
                                     setActiveItemType(
                                       content.type === "VIDEO"
@@ -2198,12 +2871,16 @@ const LmsLearn = () => {
                                   }}
                                   className={cn(
                                     "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors",
-                                    isActiveItem
-                                      ? "bg-blue-50 text-[#0A65A0] font-semibold border border-blue-200/80 shadow-2xs"
-                                      : "text-slate-600 hover:bg-slate-50 border border-transparent",
+                                    isItemLocked
+                                      ? "text-slate-400 opacity-70 cursor-not-allowed"
+                                      : isActiveItem
+                                        ? "bg-blue-50 text-[#0A65A0] font-semibold border border-blue-200/80 shadow-2xs"
+                                        : "text-slate-600 hover:bg-slate-50 border border-transparent",
                                   )}
                                 >
-                                  {isContentDone ? (
+                                  {isItemLocked ? (
+                                    <LockKeyhole size={14} className="text-amber-500 shrink-0" />
+                                  ) : isContentDone ? (
                                     <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
                                   ) : content.type === "VIDEO" ? (
                                     <PlaySquare size={14} className="text-slate-400 shrink-0" />
@@ -2211,6 +2888,11 @@ const LmsLearn = () => {
                                     <FileText size={14} className="text-slate-400 shrink-0" />
                                   )}
                                   <span className="truncate flex-1">{content.title}</span>
+                                  {isItemLocked && (
+                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                                      KEY
+                                    </span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -2347,18 +3029,21 @@ const LmsLearn = () => {
                   disabled={
                     isLessonCompleted ||
                     markCompleteMutation.isPending ||
-                    hasUnfinishedVideoInLesson
+                    hasUnfinishedVideoInLesson ||
+                    needsMoreVideoSeatTime
                   }
                   title={
-                    hasUnfinishedVideoInLesson
-                      ? "Please watch all video content before marking the lesson complete"
-                      : undefined
+                    needsMoreVideoSeatTime
+                      ? `Active seat-time required: ${activeLessonSeconds}s / 30s`
+                      : hasUnfinishedVideoInLesson
+                        ? "Please watch all video content before marking the lesson complete"
+                        : undefined
                   }
                   className={cn(
                     "h-9 px-4 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-all shadow-xs",
                     isLessonCompleted
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
-                      : hasUnfinishedVideoInLesson
+                      : hasUnfinishedVideoInLesson || needsMoreVideoSeatTime
                         ? "bg-slate-200 text-slate-500 cursor-not-allowed opacity-60"
                         : "bg-[#F16A1C] hover:bg-[#D75812] text-white",
                   )}

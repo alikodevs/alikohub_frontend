@@ -21,6 +21,13 @@ interface ModuleModalProps {
   onTitleChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   isCreating: boolean;
+  isHealth?: boolean;
+  unitNumber?: string;
+  targetTheoryHours?: string;
+  targetLabHours?: string;
+  onUnitNumberChange?: (value: string) => void;
+  onTargetTheoryHoursChange?: (value: string) => void;
+  onTargetLabHoursChange?: (value: string) => void;
 }
 
 export const ModuleModal = ({
@@ -32,6 +39,13 @@ export const ModuleModal = ({
   onTitleChange,
   onDescriptionChange,
   isCreating,
+  isHealth = false,
+  unitNumber = "",
+  targetTheoryHours = "",
+  targetLabHours = "",
+  onUnitNumberChange,
+  onTargetTheoryHoursChange,
+  onTargetLabHoursChange,
 }: ModuleModalProps) => {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -65,6 +79,52 @@ export const ModuleModal = ({
               className="resize-none min-h-[100px]"
             />
           </div>
+          {isHealth && (
+            <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">
+                  Unit # (0–9)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={9}
+                  value={unitNumber}
+                  onChange={(e) => onUnitNumberChange?.(e.target.value)}
+                  placeholder="0"
+                  className="h-10"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">
+                  Theory Hours
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={targetTheoryHours}
+                  onChange={(e) => onTargetTheoryHoursChange?.(e.target.value)}
+                  placeholder="e.g. 4"
+                  className="h-10"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">
+                  Lab Hours
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={targetLabHours}
+                  onChange={(e) => onTargetLabHoursChange?.(e.target.value)}
+                  placeholder="e.g. 2"
+                  className="h-10"
+                />
+              </div>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} className="font-medium">

@@ -123,6 +123,8 @@ export interface DiscussionTopic {
   dueDate?: string;
   dueAt?: string;
   createdAt?: string;
+  postFirst?: boolean;
+  minReplies?: number;
   posts?: DiscussionPost[];
   postsCount?: number;
   _count?: {

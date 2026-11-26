@@ -560,7 +560,7 @@ export const AdmissionsClearancePage: React.FC = () => {
                     Orientation
                   </span>
                   <span className="text-[11px] text-[#5A6B8C] font-medium block">
-                    {isOrientationDone ? "Completed" : "3 items required"}
+                    {isOrientationDone ? "Completed" : "9 items (O-1 to O-9)"}
                   </span>
                 </div>
 

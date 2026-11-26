@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import StudentLayout from "@/features/student/components/StudentLayout";
-import { useEnrollments } from "@/hooks/useAcademy";
+import { useEnrollments, isHealthCourse } from "@/hooks/useAcademy";
 import {
   useOrientationStatus,
   useCompleteOrientationMutation,
+  useUpdateOrientationItemMutation,
 } from "../hooks/useOrientation";
+import { ORIENTATION_CHECKLIST_ITEMS } from "../types";
 import { useUser } from "@/features/auth/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { ProgressRing } from "@/components/shared/ProgressRing";
@@ -32,6 +34,7 @@ import {
   Sparkles,
   ExternalLink,
   ChevronDown,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -42,21 +45,32 @@ export const OrientationChecklistPage: React.FC = () => {
   const { data: user } = useUser();
   const { data: enrollments } = useEnrollments();
 
-  // Find relevant cohorts from student enrollments
+  // Find relevant cohorts from student enrollments (prioritize HEALTH cohorts)
   const cohortOptions = React.useMemo(() => {
     if (!enrollments) return [];
-    const map = new Map<number, { cohortId: number; name: string; courseTitle: string }>();
+    const map = new Map<
+      number,
+      { cohortId: number; name: string; courseTitle: string; isHealth: boolean }
+    >();
     enrollments.forEach((e: any) => {
       const cId = Number(e.cohortId || e.cohort?.id);
+      const healthFlag =
+        isHealthCourse(e.course) || isHealthCourse(e.cohort?.course);
       if (cId && !map.has(cId)) {
         map.set(cId, {
           cohortId: cId,
           name: e.cohort?.name || `Cohort #${cId}`,
           courseTitle: e.course?.title || e.cohort?.name || "Course",
+          isHealth: healthFlag,
         });
+      } else if (cId && healthFlag) {
+        const existing = map.get(cId)!;
+        map.set(cId, { ...existing, isHealth: true });
       }
     });
-    return Array.from(map.values());
+    return Array.from(map.values()).sort(
+      (a, b) => Number(b.isHealth) - Number(a.isHealth),
+    );
   }, [enrollments]);
 
   // Determine active cohort ID: url param -> first enrolled cohort
@@ -86,11 +100,16 @@ export const OrientationChecklistPage: React.FC = () => {
   } = useOrientationStatus(selectedCohortId);
 
   const completeMutation = useCompleteOrientationMutation();
+  const updateItemMutation = useUpdateOrientationItemMutation();
 
-  // Checklist states
-  const [attended, setAttended] = useState<boolean>(false);
-  const [tutorialDone, setTutorialDone] = useState<boolean>(false);
-  const [netiquetteSigned, setNetiquetteSigned] = useState<boolean>(false);
+  const canVerifyInstructorOnly =
+    user?.academyRole === "INSTRUCTOR" ||
+    user?.academyActiveRole === "INSTRUCTOR" ||
+    user?.academyRole === "ADMIN" ||
+    user?.globalRole === "ADMIN";
+
+  // Checklist states (single source of truth: O-1..O-9)
+  const [checklistState, setChecklistState] = useState<Record<string, boolean>>({});
 
   // Modal dialog states
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
@@ -98,30 +117,121 @@ export const OrientationChecklistPage: React.FC = () => {
   const [tourStep, setTourStep] = useState(1);
   const [isNetiquetteModalOpen, setIsNetiquetteModalOpen] = useState(false);
 
-  // Sync checkboxes if already completed in DB
+  // Reset local checklist state when switching cohorts
   useEffect(() => {
-    if (status?.orientationCompleted) {
-      setAttended(true);
-      setTutorialDone(true);
-      setNetiquetteSigned(true);
-    } else {
-      if (status?.orientationAttendedAt) setAttended(true);
-      if (status?.lmsTutorialCompleted) setTutorialDone(true);
-      if (status?.netiquetteSigned) setNetiquetteSigned(true);
+    setChecklistState({});
+  }, [selectedCohortId]);
+
+  // Sync O-1..O-9 state from DB without wiping locally toggled items if summary-only response arrives
+  useEffect(() => {
+    if (!status) return;
+    const normalizeCode = (raw: string) =>
+      raw.toUpperCase().replace(/^O(\d)$/, "O-$1");
+
+    const parsedFromStatus: Record<string, boolean> = {};
+    const rawItems =
+      status.items ||
+      status.checklist ||
+      status.checklistItems ||
+      status.orientationItems;
+
+    if (Array.isArray(rawItems)) {
+      rawItems.forEach((it) => {
+        if (typeof it === "string") {
+          parsedFromStatus[normalizeCode(it)] = true;
+          return;
+        }
+        const rawCode = it?.code || it?.itemKey || it?.itemCode || it?.key || it?.id;
+        if (rawCode) {
+          const val =
+            it.completed ??
+            it.isCompleted ??
+            it.checked ??
+            it.done ??
+            (it.status ? String(it.status).toUpperCase() === "COMPLETED" : false);
+          parsedFromStatus[normalizeCode(String(rawCode))] = Boolean(val);
+        }
+      });
+    } else if (rawItems && typeof rawItems === "object") {
+      Object.entries(rawItems).forEach(([k, v]) => {
+        parsedFromStatus[normalizeCode(k)] = Boolean(v);
+      });
     }
+
+    if (Array.isArray(status.completedItems)) {
+      status.completedItems.forEach((code) => {
+        parsedFromStatus[normalizeCode(String(code))] = true;
+      });
+    }
+
+    if (status.orientationCompleted) {
+      ORIENTATION_CHECKLIST_ITEMS.forEach((item) => {
+        if (parsedFromStatus[item.code] === undefined) {
+          parsedFromStatus[item.code] = true;
+        }
+      });
+    } else {
+      if (status.orientationAttendedAt && parsedFromStatus["O-1"] === undefined) {
+        parsedFromStatus["O-1"] = true;
+      }
+      if (status.lmsTutorialCompleted && parsedFromStatus["O-3"] === undefined) {
+        parsedFromStatus["O-3"] = true;
+      }
+      if (status.netiquetteSigned && parsedFromStatus["O-5"] === undefined) {
+        parsedFromStatus["O-5"] = true;
+      }
+    }
+
+    setChecklistState((prev) => ({
+      ...prev,
+      ...parsedFromStatus,
+    }));
   }, [status]);
 
-  const allChecked = attended && tutorialDone && netiquetteSigned;
+  const handleToggleChecklistItem = async (
+    itemCode: string,
+    completed: boolean,
+    instructorOnly?: boolean
+  ) => {
+    if (!selectedCohortId) return;
+    if (instructorOnly && !canVerifyInstructorOnly) {
+      toast.info("Item O-1 (Welcome session) must be verified by an instructor or admin.");
+      return;
+    }
+    setChecklistState((prev) => ({ ...prev, [itemCode]: completed }));
+
+    try {
+      await updateItemMutation.mutateAsync({
+        cohortId: selectedCohortId,
+        itemKey: itemCode,
+        completed,
+      });
+    } catch {
+      setChecklistState((prev) => ({ ...prev, [itemCode]: !completed }));
+    }
+  };
+
   const isCompleted = Boolean(status?.orientationCompleted);
-  const completedCount = [attended, tutorialDone, netiquetteSigned].filter(Boolean).length;
-  const progressPercent = Math.round((completedCount / 3) * 100);
+  const completedCount = ORIENTATION_CHECKLIST_ITEMS.filter((item) =>
+    Boolean(checklistState[item.code] || isCompleted),
+  ).length;
+  const totalChecklistItems = ORIENTATION_CHECKLIST_ITEMS.length;
+  const progressPercent = Math.round((completedCount / totalChecklistItems) * 100);
+  const allStudentItemsChecked = ORIENTATION_CHECKLIST_ITEMS.filter(
+    (item) => !item.instructorOnly,
+  ).every((item) => Boolean(checklistState[item.code] || isCompleted));
+  const allChecked = ORIENTATION_CHECKLIST_ITEMS.every((item) =>
+    Boolean(checklistState[item.code] || isCompleted),
+  );
 
   const currentCohort = cohortOptions.find((c) => c.cohortId === selectedCohortId);
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!allChecked || !selectedCohortId) {
-      toast.error("Please complete all 3 orientation items before submitting.");
+      toast.error(
+        "All 9 items (O-1 verified by instructor/admin and O-2 to O-9 completed by student) are required.",
+      );
       return;
     }
 
@@ -230,14 +340,14 @@ export const OrientationChecklistPage: React.FC = () => {
           </div>
         )}
 
-        {/* ── Hero / Progress Card (V2 Clean Calm Design) ── */}
+        {/* ── Hero / Progress Card (O-1..O-9 Unified WABON Checklist) ── */}
         <div className="bg-white rounded-2xl border border-[#E1E7F1] p-6 shadow-2xs relative overflow-hidden flex flex-col md:flex-row md:items-center gap-6 justify-between">
           <div className="flex items-center gap-6 min-w-0">
             {/* Circular Progress Ring (Green #10B981) */}
             <div className="shrink-0">
               <ProgressRing
                 percentage={progressPercent}
-                value={`${completedCount}/3`}
+                value={`${completedCount}/${totalChecklistItems}`}
                 color="#10B981"
                 size={76}
                 strokeWidth={7}
@@ -249,18 +359,18 @@ export const OrientationChecklistPage: React.FC = () => {
             {/* Dynamic Status Headline & Description */}
             <div className="space-y-1 min-w-0">
               <h2 className="text-base sm:text-lg font-heading font-bold text-[#0F1B34] truncate">
-                {isCompleted || completedCount === 3
+                {isCompleted || completedCount === totalChecklistItems
                   ? "Orientation Complete! You're ready to learn."
-                  : completedCount === 2
-                  ? "You're two-thirds of the way there"
-                  : completedCount === 1
-                  ? "You're one-third of the way there"
+                  : allStudentItemsChecked && !checklistState["O-1"]
+                  ? "Student checklist done — awaiting O-1 instructor verification"
+                  : completedCount > 0
+                  ? `${completedCount} of ${totalChecklistItems} orientation items completed`
                   : "Let's get started with orientation"}
               </h2>
               <p className="text-xs sm:text-sm text-[#5A6B8C] leading-relaxed">
                 {isCompleted
-                  ? "All 3 orientation gates have been acknowledged. Course theory modules and clinical lessons are unlocked."
-                  : `Finish the remaining ${3 - completedCount} item${3 - completedCount === 1 ? "" : "s"} to unlock Certified Nursing Assistant lessons. About 25 minutes.`}
+                  ? "All 9 WABON orientation items are verified. Unit 1+ theory modules and clinical lessons are unlocked."
+                  : "Instructor/Admin verifies O-1 (Welcome session). Students complete items O-2 through O-9."}
               </p>
             </div>
           </div>
@@ -278,241 +388,146 @@ export const OrientationChecklistPage: React.FC = () => {
             ) : (
               <div className="text-right hidden sm:block">
                 <span className="text-xs font-semibold text-[#0F1B34] block">
-                  Gate Progress: {completedCount} of 3
+                  Checklist Progress: {completedCount} of {totalChecklistItems}
                 </span>
                 <span className="text-[11px] text-[#5A6B8C]">
-                  {3 - completedCount} item{3 - completedCount === 1 ? "" : "s"} remaining
+                  {totalChecklistItems - completedCount} item{totalChecklistItems - completedCount === 1 ? "" : "s"} remaining
                 </span>
               </div>
             )}
           </div>
         </div>
 
-        {/* ── V2 Orientation Checklist Items Card (Unified Card with Horizontal Rows) ── */}
-        <div className="bg-white rounded-2xl border border-[#E1E7F1] shadow-2xs divide-y divide-[#E1E7F1] overflow-hidden">
-          {/* ════════ Row 1: Cohort Orientation Attendance ════════ */}
-          <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-slate-50/50">
-            <div className="flex items-start gap-4 min-w-0">
-              {/* Step Status Indicator (Check or Number 1) */}
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold transition-all",
-                  attended || isCompleted
-                    ? "bg-[#10B981] text-white shadow-2xs"
-                    : "bg-slate-100 text-[#5A6B8C] border border-[#CBD5E1]"
-                )}
-              >
-                {attended || isCompleted ? (
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                ) : (
-                  "1"
-                )}
-              </div>
-
-              {/* Title, Badge, Description, Checkbox */}
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="text-sm sm:text-base font-semibold font-heading text-[#0F1B34]">
-                    Cohort Orientation Attendance
-                  </h3>
-                  {attended || isCompleted ? (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                      <Check className="w-3 h-3 stroke-[2.5]" /> Completed
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                      Required
-                    </span>
-                  )}
-                </div>
-
-                <p className="text-xs text-[#5A6B8C] leading-relaxed max-w-2xl">
-                  Live kickoff: program overview, schedule, clinical expectations and instructor introductions.
-                </p>
-
-                {/* Instructor Attendance Verification Record */}
-                {attended || isCompleted ? (
-                  <div className="flex items-center gap-2 pt-1 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1.5 w-fit font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>
-                      Live orientation attendance recorded &amp; verified by program faculty
-                      {status?.orientationAttendedAt ? ` (${new Date(status.orientationAttendedAt).toLocaleDateString()})` : ""}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 pt-1 text-xs text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 w-fit font-medium">
-                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>
-                      Attendance is recorded in person by your instructor during the live orientation session. Self-attestation is not permitted under WABON rules.
-                    </span>
-                  </div>
-                )}
-              </div>
+        {/* ── WABON O-1..O-9 Orientation Checklist (PATCH /orientation/item) ── */}
+        <div className="bg-white rounded-2xl border border-[#E1E7F1] shadow-2xs overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-[#E1E7F1] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/60">
+            <div>
+              <h3 className="text-sm sm:text-base font-semibold font-heading text-[#0F1B34]">
+                WABON Orientation Checklist (O-1 to O-9)
+              </h3>
+              <p className="text-xs text-[#5A6B8C] mt-0.5">
+                Item O-1 (Welcome session) is verified by your Instructor or Admin. Complete items O-2 through O-9 below.
+              </p>
             </div>
-
-            {/* Action Button: View Recording */}
-            <div className="shrink-0 self-start sm:self-center ml-12 sm:ml-0">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsVideoModalOpen(true)}
-                className="h-9 px-4 rounded-xl text-xs font-semibold text-[#0F1B34] bg-white border-[#E1E7F1] hover:bg-slate-50 shadow-2xs flex items-center gap-2 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 text-[#5A6B8C]" />
-                View recording
-              </Button>
-            </div>
+            <span className="text-xs font-semibold text-[#0F1B34] bg-white border border-[#E1E7F1] px-3 py-1 rounded-full w-fit">
+              {completedCount} / {totalChecklistItems} completed
+            </span>
           </div>
 
-          {/* ════════ Row 2: Platform Navigation & Attendance Tracking ════════ */}
-          <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-slate-50/50">
-            <div className="flex items-start gap-4 min-w-0">
-              {/* Step Status Indicator (Check or Number 2) */}
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold transition-all",
-                  tutorialDone || isCompleted
-                    ? "bg-[#10B981] text-white shadow-2xs"
-                    : "bg-blue-50 text-[#1D4ED8] border border-blue-200"
-                )}
-              >
-                {tutorialDone || isCompleted ? (
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                ) : (
-                  "2"
-                )}
-              </div>
+          <div className="divide-y divide-[#E1E7F1]">
+            {ORIENTATION_CHECKLIST_ITEMS.map((item) => {
+              const isItemDone = Boolean(checklistState[item.code] || isCompleted);
+              const isLockedForStudent = Boolean(item.instructorOnly && !canVerifyInstructorOnly);
 
-              {/* Title, Badge, Description, Checkbox */}
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="text-sm sm:text-base font-semibold font-heading text-[#0F1B34]">
-                    Platform Navigation &amp; Attendance Tracking
-                  </h3>
-                  {tutorialDone || isCompleted ? (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                      <Check className="w-3 h-3 stroke-[2.5]" /> Completed
-                    </span>
-                  ) : (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1D4ED8] border border-blue-200">
-                      Required · 10 min
-                    </span>
+              return (
+                <div
+                  key={item.code}
+                  className={cn(
+                    "px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
+                    isLockedForStudent ? "bg-slate-50/70" : "hover:bg-slate-50/40"
                   )}
-                </div>
+                >
+                  <label
+                    className={cn(
+                      "flex items-start gap-3 flex-1 min-w-0 select-none",
+                      isLockedForStudent || isCompleted ? "cursor-not-allowed" : "cursor-pointer"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isItemDone}
+                      disabled={
+                        isLockedForStudent ||
+                        isCompleted ||
+                        updateItemMutation.isPending ||
+                        !selectedCohortId
+                      }
+                      onChange={(e) =>
+                        handleToggleChecklistItem(
+                          item.code,
+                          e.target.checked,
+                          item.instructorOnly
+                        )
+                      }
+                      className="mt-0.5 rounded border-[#CBD5E1] text-[#2B5E9C] focus:ring-[#2B5E9C] w-4 h-4 disabled:opacity-60"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-[#0F1B34] border border-slate-200">
+                          {item.code}
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-[#0F1B34]">
+                          {item.title}
+                        </span>
+                        {item.instructorOnly ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            <Lock className="w-2.5 h-2.5" /> Instructor / Admin Only
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            Student Item
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#5A6B8C] leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+                  </label>
 
-                <p className="text-xs text-[#5A6B8C] leading-relaxed max-w-2xl">
-                  Guided tour of lessons, quizzes, attendance check-ins, grades and messaging.
-                </p>
-
-                {/* Checkbox Acknowledgment */}
-                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none group w-fit">
-                  <input
-                    type="checkbox"
-                    checked={tutorialDone || isCompleted}
-                    disabled={isCompleted || completeMutation.isPending}
-                    onChange={(e) => setTutorialDone(e.target.checked)}
-                    className="rounded border-[#CBD5E1] text-[#2B5E9C] focus:ring-[#2B5E9C] w-4 h-4 cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-[#0F1B34] group-hover:text-primary transition-colors">
-                    I completed the platform tour
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            {/* Action Button: Start Tour */}
-            <div className="shrink-0 self-start sm:self-center ml-12 sm:ml-0">
-              <Button
-                type="button"
-                onClick={() => {
-                  setTourStep(1);
-                  setIsTourModalOpen(true);
-                }}
-                className={cn(
-                  "h-9 px-4 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2 cursor-pointer",
-                  tutorialDone || isCompleted
-                    ? "text-[#0F1B34] bg-white border border-[#E1E7F1] hover:bg-slate-50"
-                    : "bg-[#2B5E9C] hover:bg-[#204777] text-white"
-                )}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {tutorialDone || isCompleted ? "Review tour" : "Start tour"}
-              </Button>
-            </div>
-          </div>
-
-          {/* ════════ Row 3: Healthcare Etiquette & Academic Integrity ════════ */}
-          <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-slate-50/50">
-            <div className="flex items-start gap-4 min-w-0">
-              {/* Step Status Indicator (Check or Number 3) */}
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold transition-all",
-                  netiquetteSigned || isCompleted
-                    ? "bg-[#10B981] text-white shadow-2xs"
-                    : "bg-purple-50 text-[#6D28D9] border border-purple-200"
-                )}
-              >
-                {netiquetteSigned || isCompleted ? (
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                ) : (
-                  "3"
-                )}
-              </div>
-
-              {/* Title, Badge, Description, Checkbox */}
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="text-sm sm:text-base font-semibold font-heading text-[#0F1B34]">
-                    Healthcare Etiquette &amp; Academic Integrity
-                  </h3>
-                  {netiquetteSigned || isCompleted ? (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                      <Check className="w-3 h-3 stroke-[2.5]" /> Completed
+                  <div className="flex items-center gap-2 shrink-0 ml-7 sm:ml-0">
+                    {item.code === "O-1" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsVideoModalOpen(true)}
+                        className="h-8 px-3 rounded-lg text-[11px] font-semibold text-[#0F1B34] bg-white border-[#E1E7F1] hover:bg-slate-50"
+                      >
+                        <Play className="w-3 h-3 mr-1 text-[#5A6B8C]" /> Recording
+                      </Button>
+                    )}
+                    {item.code === "O-3" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setTourStep(1);
+                          setIsTourModalOpen(true);
+                        }}
+                        className="h-8 px-3 rounded-lg text-[11px] font-semibold text-[#0F1B34] bg-white border-[#E1E7F1] hover:bg-slate-50"
+                      >
+                        <Sparkles className="w-3 h-3 mr-1 text-[#2B5E9C]" /> Tour
+                      </Button>
+                    )}
+                    {item.code === "O-5" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsNetiquetteModalOpen(true)}
+                        className="h-8 px-3 rounded-lg text-[11px] font-semibold text-[#0F1B34] bg-white border-[#E1E7F1] hover:bg-slate-50"
+                      >
+                        <FileText className="w-3 h-3 mr-1 text-[#6D28D9]" /> Policy
+                      </Button>
+                    )}
+                    <span
+                      className={cn(
+                        "text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 border",
+                        isItemDone
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : isLockedForStudent
+                          ? "bg-slate-100 text-slate-600 border-slate-200"
+                          : "bg-blue-50 text-blue-700 border-blue-200"
+                      )}
+                    >
+                      {isItemDone ? "Verified" : isLockedForStudent ? "Awaiting Faculty" : "Pending"}
                     </span>
-                  ) : (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-50 text-[#6D28D9] border border-purple-200">
-                      Required · 15 min
-                    </span>
-                  )}
+                  </div>
                 </div>
-
-                <p className="text-xs text-[#5A6B8C] leading-relaxed max-w-2xl">
-                  Professional conduct, HIPAA basics, plagiarism policy and respectful online communication.
-                </p>
-
-                {/* Checkbox Acknowledgment */}
-                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none group w-fit">
-                  <input
-                    type="checkbox"
-                    checked={netiquetteSigned || isCompleted}
-                    disabled={isCompleted || completeMutation.isPending}
-                    onChange={(e) => setNetiquetteSigned(e.target.checked)}
-                    className="rounded border-[#CBD5E1] text-[#2B5E9C] focus:ring-[#2B5E9C] w-4 h-4 cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-[#0F1B34] group-hover:text-primary transition-colors">
-                    I acknowledge healthcare netiquette policy
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            {/* Action Button: Begin Module */}
-            <div className="shrink-0 self-start sm:self-center ml-12 sm:ml-0">
-              <Button
-                type="button"
-                onClick={() => setIsNetiquetteModalOpen(true)}
-                className={cn(
-                  "h-9 px-4 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2 cursor-pointer",
-                  netiquetteSigned || isCompleted
-                    ? "text-[#0F1B34] bg-white border border-[#E1E7F1] hover:bg-slate-50"
-                    : "bg-[#2B5E9C] hover:bg-[#204777] text-white"
-                )}
-              >
-                <FileText className="w-3.5 h-3.5" />
-                {netiquetteSigned || isCompleted ? "Review policy" : "Begin module"}
-              </Button>
-            </div>
+              );
+            })}
           </div>
         </div>
 
@@ -547,8 +562,10 @@ export const OrientationChecklistPage: React.FC = () => {
               </h4>
               <p className="text-xs text-[#5A6B8C]">
                 {allChecked
-                  ? "All 3 requirements are acknowledged. Submit to unlock course lessons immediately."
-                  : `${3 - completedCount} item${3 - completedCount === 1 ? "" : "s"} still require acknowledgment.`}
+                  ? "All 9 requirements (O-1 through O-9) are verified. Submit to unlock Unit 1+ lessons immediately."
+                  : allStudentItemsChecked && !checklistState["O-1"]
+                  ? "You've completed O-2 through O-9. Your instructor or admin must verify O-1 (Welcome session) before unlocking."
+                  : `${totalChecklistItems - completedCount} item${totalChecklistItems - completedCount === 1 ? "" : "s"} still require completion.`}
               </p>
             </div>
 
@@ -727,9 +744,9 @@ export const OrientationChecklistPage: React.FC = () => {
                   type="button"
                   size="sm"
                   onClick={() => {
-                    setTutorialDone(true);
+                    handleToggleChecklistItem("O-3", true);
                     setIsTourModalOpen(false);
-                    toast.success("Platform tutorial acknowledged");
+                    toast.success("Platform tutorial acknowledged (O-3)");
                   }}
                   className="bg-[#2B5E9C] hover:bg-[#204777] text-white text-xs font-semibold rounded-xl"
                 >
@@ -791,9 +808,9 @@ export const OrientationChecklistPage: React.FC = () => {
                 type="button"
                 size="sm"
                 onClick={() => {
-                  setNetiquetteSigned(true);
+                  handleToggleChecklistItem("O-5", true);
                   setIsNetiquetteModalOpen(false);
-                  toast.success("Netiquette & integrity pledge acknowledged");
+                  toast.success("Netiquette & integrity pledge acknowledged (O-5)");
                 }}
                 className="bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-semibold rounded-xl"
               >

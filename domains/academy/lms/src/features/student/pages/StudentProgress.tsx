@@ -20,6 +20,8 @@ import {
   useEnrollments,
   useStudentDashboard,
   useMyTransactions,
+  checkHasHealthEnrollment,
+  isHealthCourse,
 } from "@/hooks/useAcademy";
 import { useOrientationStatus } from "@/features/orientation/hooks/useOrientation";
 import { useUser } from "@/features/auth/hooks/useAuth";
@@ -43,13 +45,26 @@ export const StudentProgress = () => {
 
   const isLoading = isEnrollmentsLoading || isDashboardLoading;
 
-  const primaryCohortId = Number(
-    enrollments?.find((e: any) => e.cohortId || e.cohort?.id)?.cohortId ||
-      enrollments?.find((e: any) => e.cohortId || e.cohort?.id)?.cohort?.id ||
-      1,
+  const hasHealthEnrollment = useMemo(
+    () => checkHasHealthEnrollment(enrollments),
+    [enrollments],
   );
+
+  const healthCohortId = useMemo(() => {
+    const healthEnrollment = enrollments?.find(
+      (e: any) =>
+        (e.status === "ACTIVE" || e.status === "COMPLETED") &&
+        (isHealthCourse(e.course) || isHealthCourse(e.cohort?.course)) &&
+        (e.cohortId || e.cohort?.id),
+    );
+    const id = Number(
+      healthEnrollment?.cohortId || healthEnrollment?.cohort?.id,
+    );
+    return id && !isNaN(id) ? id : null;
+  }, [enrollments]);
+
   const { data: orientationStatus, isLoading: isOrientationLoading } =
-    useOrientationStatus(primaryCohortId);
+    useOrientationStatus(hasHealthEnrollment ? healthCohortId : null);
   const isOrientationComplete = Boolean(
     orientationStatus?.orientationCompleted,
   );
@@ -322,8 +337,10 @@ export const StudentProgress = () => {
             </div>
           </section>
 
-          {/* ── Mandatory Orientation Prerequisite Banner (V2 Calm Alert) ── */}
-          {!isOrientationLoading &&
+          {/* ── Mandatory Orientation Prerequisite Banner (HEALTH programs only) ── */}
+          {hasHealthEnrollment &&
+            Boolean(healthCohortId) &&
+            !isOrientationLoading &&
             activeEnrollments.length > 0 &&
             !isOrientationComplete && (
               <div className="rounded-2xl p-4 sm:p-5 bg-[#FEFAF3] border border-[#EA8A00]/30 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -347,7 +364,7 @@ export const StudentProgress = () => {
                     size="sm"
                     className="h-9 px-4 rounded-xl text-xs font-semibold text-[#0F1B34] bg-white border-[#E1E7F1] hover:bg-slate-50 shadow-2xs flex-1 sm:flex-initial"
                   >
-                    <Link to={`/admissions?cohortId=${primaryCohortId}`}>
+                    <Link to={`/admissions?cohortId=${healthCohortId}`}>
                       Admissions
                     </Link>
                   </Button>
@@ -356,7 +373,7 @@ export const StudentProgress = () => {
                     size="sm"
                     className="h-9 px-5 rounded-xl text-xs font-semibold text-white bg-[#F16A1C] hover:bg-[#D95507] shadow-2xs border-0 flex-1 sm:flex-initial"
                   >
-                    <Link to={`/orientation?cohortId=${primaryCohortId}`}>
+                    <Link to={`/orientation?cohortId=${healthCohortId}`}>
                       Complete orientation
                       <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                     </Link>
@@ -622,7 +639,9 @@ export const StudentProgress = () => {
                   My Schedule
                 </h4>
                 <p className="text-xs text-[#5A6B8C] mt-0.5 truncate">
-                  Upcoming classes &amp; clinical shifts
+                  {hasHealthEnrollment
+                    ? "Upcoming classes & clinical shifts"
+                    : "Upcoming classes & live sessions"}
                 </p>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0A65A0] group-hover:translate-x-0.5 transition-all shrink-0" />

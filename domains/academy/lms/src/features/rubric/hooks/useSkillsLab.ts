@@ -113,3 +113,12 @@ export const useUpdateCredentialsMutation = () => {
     },
   });
 };
+
+export const useCohortSkillsSummary = (cohortId?: string | number) => {
+  return useQuery({
+    queryKey: ["skills-lab", "cohort-summary", cohortId],
+    queryFn: () => skillsLabService.getCohortSkillsSummary(cohortId!),
+    enabled: Boolean(cohortId),
+    staleTime: 60 * 1000,
+  });
+};

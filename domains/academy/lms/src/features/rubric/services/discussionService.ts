@@ -132,6 +132,11 @@ const normalizeTopic = (data: any): DiscussionTopic => {
     dueDate: data.dueDate || data.dueAt,
     dueAt: data.dueAt || data.dueDate,
     maxPoints: data.maxPoints,
+    postFirst: Boolean(data.postFirst),
+    minReplies:
+      typeof data.minReplies === "number" && data.minReplies >= 0
+        ? data.minReplies
+        : undefined,
   };
 };
 
@@ -158,6 +163,12 @@ export const discussionService = {
     }
     if (dto.maxPoints) {
       payload.maxPoints = Number(dto.maxPoints);
+    }
+    if ((dto as any).postFirst !== undefined) {
+      payload.postFirst = Boolean((dto as any).postFirst);
+    }
+    if ((dto as any).minReplies !== undefined) {
+      payload.minReplies = Number((dto as any).minReplies);
     }
 
     let response;

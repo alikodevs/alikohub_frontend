@@ -27,7 +27,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { useEnrollments } from "@/hooks/useAcademy";
+import { useEnrollments, useRegisterForLiveSession } from "@/hooks/useAcademy";
 import { useMyTransactions } from "@/features/student/hooks/usePayment";
 import {
   format,
@@ -172,6 +172,31 @@ const StudentSchedules = () => {
       staleTime: 2 * 60 * 1000,
     })),
   });
+
+  // Fetch live sessions (with 20-cap registration counts) per enrolled cohort
+  const liveSessionQueries = useQueries({
+    queries: enrolledCohortIds.map((cohortId) => ({
+      queryKey: ["cohort-live-sessions", cohortId],
+      queryFn: () => academyService.instructor.getCohortLiveSessions(cohortId),
+      enabled: !!cohortId,
+      staleTime: 60 * 1000,
+    })),
+  });
+
+  const registerLiveSessionMutation = useRegisterForLiveSession();
+
+  const liveSessionsById = useMemo(() => {
+    const map = new Map<string, any>();
+    liveSessionQueries.forEach((q) => {
+      const list = Array.isArray(q.data)
+        ? q.data
+        : (q.data as any)?.items || (q.data as any)?.sessions || [];
+      list.forEach((s: any) => {
+        if (s?.id != null) map.set(String(s.id), s);
+      });
+    });
+    return map;
+  }, [liveSessionQueries]);
 
   const isSchedulesLoading =
     enrollmentsLoading ||
@@ -1060,7 +1085,40 @@ const StudentSchedules = () => {
               )}
 
               {/* Actions */}
-              <div className="flex items-center gap-2.5 pt-2">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                {selectedEvent.type !== "CLINICAL_SHIFT" && (() => {
+                  const liveMeta = liveSessionsById.get(String(selectedEvent.id));
+                  const regCount =
+                    liveMeta?.registeredCount ??
+                    liveMeta?._count?.registrations ??
+                    liveMeta?.registrations?.length ??
+                    0;
+                  const maxCap = liveMeta?.maxCapacity ?? 20;
+                  const alreadyRegistered = Boolean(liveMeta?.isRegistered);
+                  return (
+                    <Button
+                      variant={alreadyRegistered ? "outline" : "default"}
+                      disabled={
+                        alreadyRegistered ||
+                        regCount >= maxCap ||
+                        registerLiveSessionMutation.isPending
+                      }
+                      onClick={() =>
+                        registerLiveSessionMutation.mutate(selectedEvent.id)
+                      }
+                      className="h-10 rounded-xl text-xs font-semibold gap-1.5"
+                    >
+                      <CheckCircle2 size={14} />
+                      {alreadyRegistered
+                        ? `Registered (${regCount}/${maxCap})`
+                        : regCount >= maxCap
+                        ? `Session Full (${regCount}/${maxCap})`
+                        : registerLiveSessionMutation.isPending
+                        ? "Registering..."
+                        : `Register (${regCount}/${maxCap})`}
+                    </Button>
+                  );
+                })()}
                 {selectedEvent.location?.startsWith("http") ? (
                   <Button
                     onClick={() => window.open(selectedEvent.location, "_blank")}

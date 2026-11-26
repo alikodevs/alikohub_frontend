@@ -1,5 +1,9 @@
 import api from "@/lib/api";
-import type { OrientationStatus, CompleteOrientationPayload } from "../types";
+import type {
+  OrientationStatus,
+  CompleteOrientationPayload,
+  UpdateOrientationItemPayload,
+} from "../types";
 
 export const orientationService = {
   /**
@@ -55,6 +59,60 @@ export const orientationService = {
           "/orientation/complete",
           strictPayload
         );
+        return fallback.data;
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Verify O-1 (Welcome session) for a specific student in a cohort
+   * Backend contract (orientation.controller.ts): PATCH /orientation/item with { cohortId, itemKey, completed, targetUserId }
+   */
+  verifyStudentOrientationItem: async (
+    cohortId: number,
+    studentUserId: string,
+    itemKey: string,
+    completed: boolean
+  ): Promise<any> => {
+    const body = {
+      cohortId: Number(cohortId),
+      itemKey,
+      completed: Boolean(completed),
+      targetUserId: studentUserId,
+    };
+
+    try {
+      const response = await api.patch("/orientation/item", body);
+      return response.data;
+    } catch (err: any) {
+      if (err?.response?.status === 404) {
+        const fallback = await api.patch("/academy/orientation/item", body);
+        return fallback.data;
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Update individual orientation checklist item (O-1..O-9)
+   * Endpoint: PATCH /orientation/item (O-1 requires INSTRUCTOR/ADMIN)
+   */
+  updateOrientationItem: async (
+    payload: UpdateOrientationItemPayload
+  ): Promise<OrientationStatus | any> => {
+    const body = {
+      cohortId: Number(payload.cohortId),
+      itemKey: payload.itemKey,
+      completed: Boolean(payload.completed),
+    };
+
+    try {
+      const response = await api.patch("/orientation/item", body);
+      return response.data;
+    } catch (err: any) {
+      if (err?.response?.status === 404) {
+        const fallback = await api.patch("/academy/orientation/item", body);
         return fallback.data;
       }
       throw err;

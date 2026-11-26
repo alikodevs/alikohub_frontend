@@ -16,6 +16,7 @@ import {
   AlertCircle,
   CornerDownRight,
   Edit3,
+  Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,6 +68,7 @@ export interface DiscussionForumViewProps {
   moduleId: string | number;
   isInstructor?: boolean;
   canCreateTopic?: boolean;
+  enforcePostFirst?: boolean;
   className?: string;
 }
 
@@ -74,6 +76,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
   moduleId,
   isInstructor = false,
   canCreateTopic = false,
+  enforcePostFirst = false,
   className,
 }) => {
   const { data: currentUser } = useUser();
@@ -165,6 +168,8 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
     prompt: "",
     rubricId: "",
     dueDate: "",
+    postFirst: true,
+    minReplies: 2,
   });
 
   // Topic edit / attach rubric modal state (Instructor only)
@@ -252,35 +257,75 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
         dueDate: newTopicForm.dueDate
           ? new Date(newTopicForm.dueDate).toISOString()
           : undefined,
-      });
+        postFirst: newTopicForm.postFirst,
+        minReplies: Number(newTopicForm.minReplies) || 2,
+      } as any);
 
       if (created?.id) {
         setSelectedTopicId(created.id);
       }
       setIsCreateTopicOpen(false);
-      setNewTopicForm({ title: "", prompt: "", rubricId: "", dueDate: "" });
+      setNewTopicForm({
+        title: "",
+        prompt: "",
+        rubricId: "",
+        dueDate: "",
+        postFirst: true,
+        minReplies: 2,
+      });
     } catch {
       // Handled by toast
     }
   };
 
   // Organize root posts vs threaded replies
-  const { rootPosts, repliesMap } = useMemo(() => {
+  const { rootPosts, repliesMap, userHasPosted, userReplyCount } = useMemo(() => {
     const roots: DiscussionPost[] = [];
     const replies: Record<string, DiscussionPost[]> = {};
+
+    const isMine = (post: DiscussionPost | any): boolean => {
+      if (!currentUser || !post) return false;
+      return Boolean(
+        post.userId === currentUser.id ||
+          post.userId === currentUser.firebaseId ||
+          post.user?.id === currentUser.id ||
+          post.user?.firebaseId === currentUser.firebaseId
+      );
+    };
+
+    let hasRootPost = false;
+    let replyCount = 0;
 
     (activeTopic?.posts || []).forEach((post) => {
       if (post.parentId) {
         const pId = String(post.parentId);
         if (!replies[pId]) replies[pId] = [];
         replies[pId].push(post);
+        if (isMine(post)) replyCount++;
       } else {
         roots.push(post);
+        if (isMine(post)) hasRootPost = true;
+        (post.replies || []).forEach((r) => {
+          if (isMine(r)) replyCount++;
+        });
       }
     });
 
-    return { rootPosts: roots, repliesMap: replies };
-  }, [activeTopic?.posts]);
+    return {
+      rootPosts: roots,
+      repliesMap: replies,
+      userHasPosted: hasRootPost,
+      userReplyCount: replyCount,
+    };
+  }, [activeTopic?.posts, currentUser]);
+
+  const minRepliesRequired = activeTopic?.minReplies ?? 2;
+  const isPostFirstLocked = Boolean(
+    enforcePostFirst &&
+      !isInstructor &&
+      activeTopic?.postFirst &&
+      !userHasPosted
+  );
 
   const handleSendPost = async (parentId?: string | number | null) => {
     const text = replyText.trim();
@@ -501,6 +546,43 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
                   />
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <label className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Post-First Gate
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={newTopicForm.postFirst}
+                      onChange={(e) =>
+                        setNewTopicForm((prev) => ({
+                          ...prev,
+                          postFirst: e.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 accent-blue-600"
+                    />
+                  </label>
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Min Replies
+                    </span>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={newTopicForm.minReplies}
+                      onChange={(e) =>
+                        setNewTopicForm((prev) => ({
+                          ...prev,
+                          minReplies: Number(e.target.value) || 0,
+                        }))
+                      }
+                      className="h-7 w-16 text-xs text-center"
+                    />
+                  </div>
+                </div>
+
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
                   <Button
                     type="button"
@@ -643,20 +725,48 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
           <div className="w-full p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-900">
             <span className="flex items-center gap-2 font-medium">
               <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              Requires at least 1 substantive original post &amp; 2 constructive peer responses.
+              Requires at least 1 substantive original post &amp; {minRepliesRequired} constructive peer response{minRepliesRequired === 1 ? "" : "s"}.
             </span>
-            {(activeTopic.dueDate || activeTopic.dueAt) && (
-              <span className="text-[11px] font-bold text-blue-700 shrink-0">
-                Due: {format(new Date(activeTopic.dueDate || activeTopic.dueAt!), "MMM d, yyyy h:mm a")}
-              </span>
-            )}
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              {enforcePostFirst && !isInstructor && (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[11px] font-semibold px-2.5 py-0.5",
+                    userHasPosted && userReplyCount >= minRepliesRequired
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-white text-blue-700 border-blue-200"
+                  )}
+                >
+                  Original: {userHasPosted ? "1/1" : "0/1"} · Peer Replies:{" "}
+                  {Math.min(userReplyCount, minRepliesRequired)}/{minRepliesRequired}
+                </Badge>
+              )}
+              {(activeTopic.dueDate || activeTopic.dueAt) && (
+                <span className="text-[11px] font-bold text-blue-700 shrink-0">
+                  Due: {format(new Date(activeTopic.dueDate || activeTopic.dueAt!), "MMM d, yyyy h:mm a")}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       ) : null}
 
       {/* Discussion Posts Stream */}
       <div className="p-6 space-y-5 max-h-[520px] overflow-y-auto divide-y divide-slate-100">
-        {rootPosts.length > 0 ? (
+        {isPostFirstLocked ? (
+          <div className="text-center py-10 px-4 space-y-3 bg-amber-50/60 border border-amber-200 rounded-2xl">
+            <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h4 className="text-sm font-bold text-slate-900">
+              Post-First Discussion Policy Active
+            </h4>
+            <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+              Submit your own original response below before viewing classmate posts or posting peer replies ({rootPosts.length} classmate contribution{rootPosts.length === 1 ? "" : "s"} waiting).
+            </p>
+          </div>
+        ) : rootPosts.length > 0 ? (
           rootPosts.map((post) => {
             const childReplies = repliesMap[String(post.id)] || post.replies || [];
 

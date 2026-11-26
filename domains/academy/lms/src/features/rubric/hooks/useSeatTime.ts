@@ -67,15 +67,29 @@ export const useInstructorCohortsList = (isStaffMode: boolean = true) => {
 
       try {
         const res = await wabonComplianceService.getInstructorCohorts();
-        const list = res?.items || (Array.isArray(res) ? res : []);
+        const list =
+          res?.items ||
+          res?.cohorts ||
+          res?.data ||
+          (Array.isArray(res) ? res : []);
         if (list.length > 0) return list;
-        const allRes = await api.get("/cohorts");
-        return allRes.data?.items || (Array.isArray(allRes.data) ? allRes.data : []);
+        const allRes = await api.get("/cohorts", { params: { pageSize: 100 } });
+        return (
+          allRes.data?.items ||
+          allRes.data?.cohorts ||
+          allRes.data?.data ||
+          (Array.isArray(allRes.data) ? allRes.data : [])
+        );
       } catch (err) {
         console.warn("[useInstructorCohortsList] Error fetching instructor cohorts, trying /cohorts:", err);
         try {
-          const allRes = await api.get("/cohorts");
-          return allRes.data?.items || (Array.isArray(allRes.data) ? allRes.data : []);
+          const allRes = await api.get("/cohorts", { params: { pageSize: 100 } });
+          return (
+            allRes.data?.items ||
+            allRes.data?.cohorts ||
+            allRes.data?.data ||
+            (Array.isArray(allRes.data) ? allRes.data : [])
+          );
         } catch {
           return [];
         }

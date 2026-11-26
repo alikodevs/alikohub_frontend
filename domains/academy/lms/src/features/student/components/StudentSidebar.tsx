@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useMemo, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -23,7 +23,11 @@ import {
 } from "lucide-react";
 import logoLms from "@/assets/Aliko Academy LMS Icon.png";
 import { cn } from "@/lib/utils";
-import { useEnrollments, useMyTransactions } from "@/hooks/useAcademy";
+import {
+  useEnrollments,
+  useMyTransactions,
+  checkHasHealthEnrollment,
+} from "@/hooks/useAcademy";
 
 const achieveNav = [
   { label: "Certifications", to: "/certifications", icon: Award },
@@ -73,45 +77,62 @@ const StudentSidebar = ({ isOpen = false, onClose }: StudentSidebarProps) => {
         completedTxCourseIds.has(e.courseId ?? e.course?.id),
     ).length || 0;
 
-  const sections = [
-    {
-      title: "Main",
-      items: [
-        { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
-        { label: "Admissions", to: "/admissions", icon: FileCheck2 },
-        { label: "Orientation", to: "/orientation", icon: GraduationCap },
-        { label: "Curriculum Crosswalk", to: "/curriculum", icon: FileSpreadsheet },
-        {
-          label: "My Learning",
-          to: "/learning",
-          icon: BookOpen,
-          badge: activeEnrollmentsCount,
-        },
-        { label: "Explore", to: "/courses", icon: Compass },
-        { label: "My Schedule", to: "/schedules", icon: CalendarDays },
-        { label: "My Grades", to: "/grades", icon: Award },
-        { label: "Chat", to: "/chat", icon: MessageCircle },
-      ],
-    },
-    {
-      title: "Training",
-      items: [
-        { label: "Skills Lab", to: "/skills-lab", icon: Stethoscope },
-        { label: "Clinical Training", to: "/clinical", icon: Building2 },
-      ],
-    },
-    {
-      title: "Community & Support",
-      items: [
-        { label: "Study Groups", to: "/study-groups", icon: Users },
-        { label: "Peer Grading", to: "/peer-grading", icon: MessageSquareText },
-        { label: "Program Evaluation", to: "/evaluations", icon: Star },
-        { label: "Support Desk", to: "/support", icon: LifeBuoy },
-      ],
-    },
-    { title: "Achieve", items: achieveNav },
-    { title: "Account", items: accountNav },
-  ];
+  const hasHealthEnrollment = useMemo(
+    () => checkHasHealthEnrollment(enrollments),
+    [enrollments],
+  );
+
+  const sections = useMemo(() => {
+    const allSections = [
+      {
+        title: "Main",
+        items: [
+          { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
+          {
+            label: "My Learning",
+            to: "/learning",
+            icon: BookOpen,
+            badge: activeEnrollmentsCount,
+          },
+          { label: "Explore", to: "/courses", icon: Compass },
+          { label: "My Schedule", to: "/schedules", icon: CalendarDays },
+          { label: "My Grades", to: "/grades", icon: Award },
+          { label: "Chat", to: "/chat", icon: MessageCircle },
+        ],
+      },
+      ...(hasHealthEnrollment
+        ? [
+            {
+              title: "Health Program",
+              items: [
+                { label: "Admissions", to: "/admissions", icon: FileCheck2 },
+                { label: "Orientation", to: "/orientation", icon: GraduationCap },
+                { label: "Curriculum Crosswalk", to: "/curriculum", icon: FileSpreadsheet },
+              ],
+            },
+            {
+              title: "Training",
+              items: [
+                { label: "Skills Lab", to: "/skills-lab", icon: Stethoscope },
+                { label: "Clinical Training", to: "/clinical", icon: Building2 },
+              ],
+            },
+          ]
+        : []),
+      {
+        title: "Community & Support",
+        items: [
+          { label: "Study Groups", to: "/study-groups", icon: Users },
+          { label: "Peer Grading", to: "/peer-grading", icon: MessageSquareText },
+          { label: "Program Evaluation", to: "/evaluations", icon: Star },
+          { label: "Support Desk", to: "/support", icon: LifeBuoy },
+        ],
+      },
+      { title: "Achieve", items: achieveNav },
+      { title: "Account", items: accountNav },
+    ];
+    return allSections;
+  }, [hasHealthEnrollment, activeEnrollmentsCount]);
 
   const isActive = (to: string) => location.pathname === to;
 

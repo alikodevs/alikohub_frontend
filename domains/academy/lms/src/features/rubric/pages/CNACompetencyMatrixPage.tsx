@@ -51,6 +51,7 @@ import {
   useRecordCheckoffMutation,
   useInstructorCredentials,
   useRegisterCredentialsMutation,
+  useCohortSkillsSummary,
 } from "../hooks/useSkillsLab";
 import { useInstructorCohortsList } from "../hooks/useSeatTime";
 import { useCohortStudents } from "../hooks/useCohortStudents";
@@ -193,6 +194,9 @@ export const CNACompetencyMatrixPage: React.FC = () => {
   const { data: matrixData } = useStudentSkillsMatrix(
     effectiveStudentUserId,
     activeCohortId
+  );
+  const { data: cohortSkillsSummary } = useCohortSkillsSummary(
+    isInstructorOrAuditor ? activeCohortId : undefined
   );
 
   // Map backend matrix items
@@ -639,6 +643,70 @@ export const CNACompetencyMatrixPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* WABON 10:1 Skills Lab Ratio & Cohort Summary */}
+        {isInstructorOrAuditor && cohortSkillsSummary && (() => {
+          const lr = typeof cohortSkillsSummary.labRatio === "object" && cohortSkillsSummary.labRatio !== null
+            ? cohortSkillsSummary.labRatio
+            : null;
+          const enrolledCount =
+            lr?.enrolledStudents ??
+            cohortSkillsSummary.totalStudents ??
+            cohortSkillsSummary.enrolledStudents ??
+            studentList.length;
+          const ratioText =
+            lr?.currentRatio ??
+            (typeof cohortSkillsSummary.labRatio === "string"
+              ? cohortSkillsSummary.labRatio
+              : typeof cohortSkillsSummary.ratio === "string"
+                ? cohortSkillsSummary.ratio
+                : `${enrolledCount}:1`);
+          const isCompliant =
+            lr?.isWithinRatio ?? cohortSkillsSummary.ratioCompliant;
+
+          return (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-900">
+                    WABON Skills Lab Ratio &amp; Cohort Summary
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Max {lr?.maxAllowedRatio ?? "10:1"} student-to-instructor ratio enforced for lab checkoffs
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium">
+                  Students: {enrolledCount}
+                </span>
+                {lr?.instructorCount !== undefined && (
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium">
+                    Instructors: {lr.instructorCount}
+                  </span>
+                )}
+                <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-medium">
+                  Lab Ratio: {ratioText}
+                </span>
+                {isCompliant !== undefined && (
+                  <Badge
+                    variant="outline"
+                    className={
+                      isCompliant
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                        : "border-red-300 bg-red-50 text-red-700"
+                    }
+                  >
+                    {isCompliant ? "10:1 Compliant" : "Exceeds 10:1 Limit"}
+                  </Badge>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Filters & Search Row matching V2 Neutral Filter Pills */}
         <div className="space-y-3">

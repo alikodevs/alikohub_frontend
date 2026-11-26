@@ -187,4 +187,13 @@ export const skillsLabService = {
       throw err;
     }
   },
+
+  /**
+   * Get Cohort Skills Lab Summary (10:1 lab ratio & progress)
+   * Backend: GET /skills-lab/cohort/:cohortId/summary
+   */
+  getCohortSkillsSummary: async (cohortId: string | number): Promise<any> => {
+    const response = await api.get(`/skills-lab/cohort/${cohortId}/summary`);
+    return response.data;
+  },
 };

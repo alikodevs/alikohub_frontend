@@ -7,6 +7,7 @@ export type CourseStatus =
 export type LessonType = "VIDEO" | "TEXT" | "QUIZ";
 export type ContentType = "VIDEO" | "PDF" | "TEXT" | "QUIZ" | "ASSIGNMENT";
 export type Difficulty = "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+export type CourseDomain = "GENERAL" | "HEALTH";
 
 export interface Course {
   id: string;
@@ -43,6 +44,12 @@ export interface Course {
   modules?: Module[];
   skills?: string[];
   outcomes?: string[];
+  domain?: CourseDomain;
+  regulatoryBody?: string;
+  complianceProfile?: string;
+  version?: number;
+  isLocked?: boolean;
+  parentCourseId?: string | null;
 }
 
 export interface Module {
@@ -52,6 +59,9 @@ export interface Module {
   description?: string;
   order?: number;
   lessons?: Lesson[];
+  unitNumber?: number;
+  targetTheoryHours?: number;
+  targetLabHours?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +83,9 @@ export interface Lesson {
   isFreePreview: boolean;
   contents?: Content[];
   exercises?: Exercise[];
+  hourType?: string;
+  countsTowardSeatTime?: boolean;
+  mappedCompetency?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +98,10 @@ export interface Content {
   url?: string;
   filePath?: string;
   metadata?: any;
+  durationSeconds?: number;
+  isDownloadable?: boolean;
+  visibility?: string;
+  transcript?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -171,6 +188,7 @@ export interface Cohort {
   courseId: number | string;
   startDate: string;
   endDate: string;
+  course?: Course;
   createdAt?: string;
 }
 

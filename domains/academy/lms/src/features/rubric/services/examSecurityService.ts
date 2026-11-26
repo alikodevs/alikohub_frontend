@@ -125,4 +125,15 @@ export const examSecurityService = {
     });
     return normalizeExamSession(response.data);
   },
+
+  /**
+   * Pre-quiz unit security & readiness checks for a course
+   * Backend: GET /exam-security/course/:courseId/by-unit
+   */
+  getCourseStatusByUnit: async (courseId: string | number): Promise<any> => {
+    const response = await api.get<any>(
+      `/exam-security/course/${courseId}/by-unit`
+    );
+    return response.data;
+  },
 };

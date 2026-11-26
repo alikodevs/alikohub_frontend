@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useMemo, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -21,10 +21,12 @@ import {
   ShieldCheck,
   Megaphone,
   Star,
+  ClipboardCheck,
 } from "lucide-react";
 import logoLms from "@/assets/Aliko Academy LMS Icon.png";
 import { cn } from "@/lib/utils";
 import { usePortalMode } from "@/features/auth/hooks/useAuth";
+import { useInstructorCourses, isHealthCourse } from "@/hooks/useAcademy";
 
 type InstructorNavItem = {
   label: string;
@@ -56,6 +58,7 @@ const navSections: NavSection[] = [
     title: "Students & Grading",
     items: [
       { label: "Admissions", to: "/instructor/admissions", icon: FileCheck2 },
+      { label: "Orientation (O-1)", to: "/instructor/orientation", icon: ClipboardCheck },
       { label: "Attendance Census", to: "/instructor/census", icon: CalendarCheck },
       { label: "Gradebook", to: "/instructor/gradebook", icon: GraduationCap },
       { label: "Submissions", to: "/instructor/submissions", icon: ClipboardList },
@@ -101,6 +104,12 @@ const InstructorSidebar = ({
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
   const { isAuditor } = usePortalMode();
+  const { data: coursesData } = useInstructorCourses();
+
+  const hasHealthCourse = useMemo(
+    () => coursesData?.courses?.some((c: any) => isHealthCourse(c)) ?? false,
+    [coursesData],
+  );
 
   useLayoutEffect(() => {
     if (navRef.current && instructorSidebarScrollTop > 0) {
@@ -109,6 +118,10 @@ const InstructorSidebar = ({
   }, []);
 
   const visibleSections = navSections
+    .filter((section) => {
+      if (section.title === "Clinical & Compliance" && !hasHealthCourse) return false;
+      return true;
+    })
     .map((section) => ({
       ...section,
       items: isAuditor

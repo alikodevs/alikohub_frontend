@@ -20,10 +20,16 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 interface PdfViewerProps {
   url: string;
   title: string;
+  isDownloadable?: boolean;
   onClose: () => void;
 }
 
-const PdfViewer: React.FC<PdfViewerProps> = ({ url, title, onClose }) => {
+const PdfViewer: React.FC<PdfViewerProps> = ({
+  url,
+  title,
+  isDownloadable = true,
+  onClose,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [numPages, setNumPages] = useState<number | null>(null);
@@ -171,16 +177,18 @@ const PdfViewer: React.FC<PdfViewerProps> = ({ url, title, onClose }) => {
             </Button>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            asChild
-            className="h-9 w-9 rounded-lg text-slate-500 hover:bg-slate-100"
-          >
-            <a href={url} download target="_blank" rel="noopener noreferrer">
-              <Download className="w-[18px] h-[18px]" />
-            </a>
-          </Button>
+          {isDownloadable && (
+            <Button
+              variant="ghost"
+              size="icon"
+              asChild
+              className="h-9 w-9 rounded-lg text-slate-500 hover:bg-slate-100"
+            >
+              <a href={url} download target="_blank" rel="noopener noreferrer">
+                <Download className="w-[18px] h-[18px]" />
+              </a>
+            </Button>
+          )}
 
           <Button
             variant="ghost"

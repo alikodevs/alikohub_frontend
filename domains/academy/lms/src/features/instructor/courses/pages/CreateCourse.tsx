@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { useCreateCourse } from "@/hooks/useAcademy";
+import { useCreateCourse, useImportWabonsTemplate } from "@/hooks/useAcademy";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -108,6 +108,7 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
 const InstructorCreateCourse = () => {
   const navigate = useNavigate();
   const createCourseMutation = useCreateCourse();
+  const importTemplateMutation = useImportWabonsTemplate();
 
   const [activeStep, setActiveStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +117,7 @@ const InstructorCreateCourse = () => {
   const [formData, setFormData] = useState({
     title: "",
     category: "Health",
+    domain: "HEALTH" as "HEALTH" | "GENERAL",
     shortDescription: "",
     longDescription: "",
     skills: [] as string[],
@@ -218,6 +220,7 @@ const InstructorCreateCourse = () => {
       shortDescription: formData.shortDescription.trim(),
       longDescription: formData.longDescription.trim(),
       category: formData.category,
+      domain: formData.domain,
       price: formData.price ? Number(formData.price) : 0,
       priceInUsd: formData.priceInUsd ? Number(formData.priceInUsd) : 0,
       status: "DRAFT",
@@ -328,25 +331,101 @@ const InstructorCreateCourse = () => {
                     />
                   </div>
 
-                  {/* Category */}
-                  <div>
-                    <Label htmlFor="category">Category</Label>
-                    <Select
-                      value={formData.category}
-                      onValueChange={(v) => handleUpdateField({ category: v })}
-                    >
-                      <SelectTrigger id="category" className="mt-1.5">
-                        <SelectValue placeholder="Select a category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COURSE_CATEGORIES.map((cat) => (
-                          <SelectItem key={cat} value={cat}>
-                            {cat}
+                  {/* Category & Domain */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="category">Category</Label>
+                      <Select
+                        value={formData.category}
+                        onValueChange={(v) =>
+                          handleUpdateField({
+                            category: v,
+                            domain:
+                              v.toLowerCase() === "health"
+                                ? "HEALTH"
+                                : "GENERAL",
+                          })
+                        }
+                      >
+                        <SelectTrigger id="category" className="mt-1.5">
+                          <SelectValue placeholder="Select a category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COURSE_CATEGORIES.map((cat) => (
+                            <SelectItem key={cat} value={cat}>
+                              {cat}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="domain">Course Domain</Label>
+                      <Select
+                        value={formData.domain}
+                        onValueChange={(v: "HEALTH" | "GENERAL") =>
+                          handleUpdateField({ domain: v })
+                        }
+                      >
+                        <SelectTrigger id="domain" className="mt-1.5">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="HEALTH">
+                            HEALTH (WABON Compliance)
                           </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                          <SelectItem value="GENERAL">
+                            GENERAL (Standard Course)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
+
+                  {formData.domain === "HEALTH" && (
+                    <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-blue-900">
+                          WABON 9-Unit + Orientation Template
+                        </p>
+                        <p className="text-xs text-blue-700 mt-0.5">
+                          Auto-create a compliant HEALTH draft pre-populated with
+                          Module 0 (Orientation) and Units 1–9.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={importTemplateMutation.isPending}
+                        onClick={() => {
+                          importTemplateMutation.mutate(
+                            {
+                              title:
+                                formData.title.trim() ||
+                                "WABON CNA Nursing Assistant Program",
+                            },
+                            {
+                              onSuccess: (res: any) => {
+                                const newId = res?.id || res?.course?.id;
+                                if (newId) {
+                                  navigate(`/instructor/courses/${newId}`);
+                                } else {
+                                  navigate("/instructor/courses");
+                                }
+                              },
+                            },
+                          );
+                        }}
+                        className="shrink-0 border-blue-300 text-blue-800 hover:bg-blue-100"
+                      >
+                        {importTemplateMutation.isPending
+                          ? "Importing..."
+                          : "Import WABON Template"}
+                      </Button>
+                    </div>
+                  )}
 
                   {/* Short Description */}
                   <div>

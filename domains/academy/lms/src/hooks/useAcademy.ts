@@ -661,6 +661,124 @@ export const useSubmitCourseForApproval = () => {
   });
 };
 
+export const useImportWabonsTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data?: { courseId?: number; title?: string }) =>
+      academyService.instructor.importWabonsTemplate(data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["instructor-courses"] });
+      if (variables?.courseId) {
+        queryClient.invalidateQueries({
+          queryKey: ["course", String(variables.courseId)],
+        });
+      }
+      toast.success("WABON 9-unit template imported!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to import WABON template",
+      );
+    },
+  });
+};
+
+export const useCoursePublishChecks = (
+  courseId?: string,
+  enabled: boolean = true,
+) => {
+  return useQuery({
+    queryKey: ["course-publish-checks", courseId],
+    queryFn: () => academyService.instructor.getPublishChecks(courseId!),
+    enabled: Boolean(courseId) && enabled,
+    staleTime: 30 * 1000,
+  });
+};
+
+export const useCreateNewCourseVersion = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (courseId: string | number) =>
+      academyService.instructor.createNewVersion(courseId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["instructor-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["course"] });
+      toast.success("New course version cloned!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to create new version",
+      );
+    },
+  });
+};
+
+export const useCourseVersionDiff = (
+  courseId?: string,
+  enabled: boolean = false,
+) => {
+  return useQuery({
+    queryKey: ["course-version-diff", courseId],
+    queryFn: () => academyService.instructor.getVersionDiff(courseId!),
+    enabled: Boolean(courseId) && enabled,
+  });
+};
+
+export const useCohortLiveSessions = (
+  cohortId?: string | number,
+  enabled: boolean = true,
+) => {
+  return useQuery({
+    queryKey: ["cohort-live-sessions", cohortId],
+    queryFn: () => academyService.instructor.getCohortLiveSessions(cohortId!),
+    enabled: Boolean(cohortId) && enabled,
+    staleTime: 30 * 1000,
+  });
+};
+
+export const useRegisterForLiveSession = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (scheduleId: string | number) =>
+      academyService.instructor.registerForLiveSession(scheduleId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cohort-live-sessions"] });
+      toast.success("Registered for live session!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to register for live session",
+      );
+    },
+  });
+};
+
+export const useConfirmLiveSessionAttendance = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      scheduleId,
+      attendees,
+    }: {
+      scheduleId: string | number;
+      attendees: Array<{ userId: string; attended: boolean }>;
+    }) =>
+      academyService.instructor.confirmLiveSessionAttendance(
+        scheduleId,
+        attendees,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cohort-live-sessions"] });
+      toast.success("Live session attendance confirmed!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to confirm attendance",
+      );
+    },
+  });
+};
+
 // Curriculum Hooks (Instructor)
 export const useCreateModule = () => {
   const queryClient = useQueryClient();
@@ -669,6 +787,9 @@ export const useCreateModule = () => {
       courseId: string;
       title: string;
       description?: string;
+      unitNumber?: number;
+      targetTheoryHours?: number;
+      targetLabHours?: number;
     }) => academyService.instructor.createModule(data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
@@ -1190,5 +1311,61 @@ export const useAdminContentLibrary = () => {
   return useQuery({
     queryKey: ["admin-content-library"],
     queryFn: () => academyService.admin.getAllContent(),
+  });
+};
+
+// ── Health Domain & Dashboard Helpers (WABON Compliance) ────────────────────
+
+export const isHealthCourse = (course?: any): boolean => {
+  if (!course) return false;
+  const cat = course.category?.toLowerCase();
+  return course.domain === "HEALTH" || cat === "health" || cat === "healthcare";
+};
+
+export const checkHasHealthEnrollment = (enrollments?: any[]): boolean => {
+  if (!enrollments?.length) return false;
+  return enrollments.some(
+    (e: any) =>
+      (e.status === "ACTIVE" || e.status === "COMPLETED") &&
+      (isHealthCourse(e.course) || isHealthCourse(e.cohort?.course)),
+  );
+};
+
+export const useHealthDashboard = (enabled: boolean = true) => {
+  return useQuery({
+    queryKey: ["health-dashboard"],
+    queryFn: () => academyService.health.getStudentDashboard(),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    enabled,
+  });
+};
+
+export const useHealthUnitSummary = (userId: string) => {
+  return useQuery({
+    queryKey: ["health-unit-summary", userId],
+    queryFn: () => academyService.health.getUnitSummary(userId),
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useHealthInstructorDashboard = (enabled: boolean = true) => {
+  return useQuery({
+    queryKey: ["health-instructor-dashboard"],
+    queryFn: () => academyService.health.getInstructorDashboard(),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    enabled,
+  });
+};
+
+export const useHealthGradingQueue = (enabled: boolean = true) => {
+  return useQuery({
+    queryKey: ["health-grading-queue"],
+    queryFn: () => academyService.health.getGradingQueue(),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    enabled,
   });
 };

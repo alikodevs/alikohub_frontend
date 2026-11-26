@@ -17,6 +17,8 @@ import {
   useStudentDashboard,
   useMyTransactions,
   useAnnouncements,
+  useHealthDashboard,
+  checkHasHealthEnrollment,
 } from "@/hooks/useAcademy";
 import StudentLayout from "@/features/student/components/StudentLayout";
 import CourseThumbnail, { detectDiscipline } from "@/components/shared/CourseThumbnail";
@@ -205,6 +207,13 @@ export const StudentDashboard: React.FC = () => {
   const { data: analytics, isLoading: isAnalyticsLoading } = useStudentAnalytics();
   const { data: dashboard, isLoading: isDashboardLoading } = useStudentDashboard();
 
+  const hasHealthEnrollment = useMemo(
+    () => checkHasHealthEnrollment(enrollments),
+    [enrollments],
+  );
+
+  const { data: healthDash } = useHealthDashboard(hasHealthEnrollment);
+
   const isLoading = isEnrollmentsLoading || isAnalyticsLoading || isDashboardLoading;
 
   const completedTxCourseIds = new Set(
@@ -288,13 +297,13 @@ export const StudentDashboard: React.FC = () => {
   const theoryDone = primaryCourse?.completedLessons ?? 0;
   const theoryTotal = primaryCourse?.totalLessons ?? 0;
 
-  const skillsPassed = 0;
-  const skillsTotal = 22;
+  const skillsPassed = healthDash?.hoursProgress?.lab?.passedSkills ?? 0;
+  const skillsTotal = healthDash?.hoursProgress?.lab?.totalSkills ?? 28;
   const skillsPercent = skillsTotal > 0 ? Math.round((skillsPassed / skillsTotal) * 100) : 0;
 
-  const clinicalHours = 0;
-  const clinicalRequired = 40;
-  const clinicalPercent = Math.round((clinicalHours / clinicalRequired) * 100);
+  const clinicalHours = healthDash?.hoursProgress?.clinical?.completedHours ?? 0;
+  const clinicalRequired = healthDash?.hoursProgress?.clinical?.requiredHours ?? 40;
+  const clinicalPercent = clinicalRequired > 0 ? Math.round((clinicalHours / clinicalRequired) * 100) : 0;
 
   const studyDays = [
     { day: "M", minutes: 0, heightPct: 0 },
@@ -440,7 +449,7 @@ export const StudentDashboard: React.FC = () => {
             )}
           </div>
 
-          {/* 2. YOUR PROGRESS TRIPLE RING CARD (Compact height matching Up Next) */}
+          {/* 2. YOUR PROGRESS CARD — Health: CNA triple-ring, General: single progress ring */}
           <div className="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between">
@@ -449,40 +458,54 @@ export const StudentDashboard: React.FC = () => {
                     Your progress
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    CNA program completion
+                    {hasHealthEnrollment ? "CNA program completion" : "Course completion"}
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 py-2 items-center justify-items-center">
-                <ProgressRing
-                  percentage={theoryPercent}
-                  value={`${theoryPercent}%`}
-                  label="Theory"
-                  sublabel={`${theoryDone}/${theoryTotal} lessons`}
-                  color="#0A65A0"
-                  size={58}
-                  strokeWidth={5}
-                />
-                <ProgressRing
-                  percentage={skillsPercent}
-                  value={`${skillsPercent}%`}
-                  label="Skills"
-                  sublabel={`${skillsPassed}/${skillsTotal} passed`}
-                  color="#10B981"
-                  size={58}
-                  strokeWidth={5}
-                />
-                <ProgressRing
-                  percentage={clinicalPercent}
-                  value={`${clinicalPercent}%`}
-                  label="Clinical"
-                  sublabel={`${clinicalHours}/${clinicalRequired} hrs`}
-                  color="#8B5CF6"
-                  size={58}
-                  strokeWidth={5}
-                />
-              </div>
+              {hasHealthEnrollment ? (
+                <div className="grid grid-cols-3 gap-2 py-2 items-center justify-items-center">
+                  <ProgressRing
+                    percentage={theoryPercent}
+                    value={`${theoryPercent}%`}
+                    label="Theory"
+                    sublabel={`${theoryDone}/${theoryTotal} lessons`}
+                    color="#0A65A0"
+                    size={58}
+                    strokeWidth={5}
+                  />
+                  <ProgressRing
+                    percentage={skillsPercent}
+                    value={`${skillsPercent}%`}
+                    label="Skills"
+                    sublabel={`${skillsPassed}/${skillsTotal} passed`}
+                    color="#10B981"
+                    size={58}
+                    strokeWidth={5}
+                  />
+                  <ProgressRing
+                    percentage={clinicalPercent}
+                    value={`${clinicalPercent}%`}
+                    label="Clinical"
+                    sublabel={`${clinicalHours}/${clinicalRequired} hrs`}
+                    color="#8B5CF6"
+                    size={58}
+                    strokeWidth={5}
+                  />
+                </div>
+              ) : (
+                <div className="flex justify-center py-4">
+                  <ProgressRing
+                    percentage={theoryPercent}
+                    value={`${theoryPercent}%`}
+                    label="Overall"
+                    sublabel={`${theoryDone}/${theoryTotal} lessons`}
+                    color="#0A65A0"
+                    size={80}
+                    strokeWidth={6}
+                  />
+                </div>
+              )}
             </div>
 
           </div>

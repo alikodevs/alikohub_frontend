@@ -59,6 +59,7 @@ import {
   useCreateExercisesBulk,
   useUpdateExercise,
   useDeleteExercise,
+  isHealthCourse,
 } from "@/hooks/useAcademy";
 import { academyService } from "@/services/academyService";
 import { DeleteConfirmationModal } from "@/features/instructor/components/DeleteConfirmationModal";
@@ -134,9 +135,14 @@ const InstructorCourseEditor = () => {
 
   const [moduleTitle, setModuleTitle] = useState("");
   const [moduleDescription, setModuleDescription] = useState("");
+  const [moduleUnitNumber, setModuleUnitNumber] = useState("");
+  const [moduleTheoryHours, setModuleTheoryHours] = useState("");
+  const [moduleLabHours, setModuleLabHours] = useState("");
   const [lessonTitle, setLessonTitle] = useState("");
   const [lessonType, setLessonType] = useState("VIDEO");
   const [editingExercise, setEditingExercise] = useState<any>(null);
+
+  const isHealth = isHealthCourse(course);
 
   // Delete states
   const [deleteConfig, setDeleteConfig] = useState<{
@@ -244,6 +250,9 @@ const InstructorCourseEditor = () => {
     }
     setModuleTitle("");
     setModuleDescription("");
+    setModuleUnitNumber("");
+    setModuleTheoryHours("");
+    setModuleLabHours("");
     setIsModuleModalOpen(true);
   };
 
@@ -257,6 +266,15 @@ const InstructorCourseEditor = () => {
         courseId: id!,
         title: moduleTitle,
         description: moduleDescription || undefined,
+        ...(isHealth && moduleUnitNumber !== ""
+          ? { unitNumber: Number(moduleUnitNumber) }
+          : {}),
+        ...(isHealth && moduleTheoryHours !== ""
+          ? { targetTheoryHours: Number(moduleTheoryHours) }
+          : {}),
+        ...(isHealth && moduleLabHours !== ""
+          ? { targetLabHours: Number(moduleLabHours) }
+          : {}),
       },
       {
         onSuccess: () => {
@@ -264,6 +282,9 @@ const InstructorCourseEditor = () => {
           setIsModuleModalOpen(false);
           setModuleTitle("");
           setModuleDescription("");
+          setModuleUnitNumber("");
+          setModuleTheoryHours("");
+          setModuleLabHours("");
         },
       },
     );
@@ -946,6 +967,9 @@ const InstructorCourseEditor = () => {
           setIsModuleModalOpen(false);
           setModuleTitle("");
           setModuleDescription("");
+          setModuleUnitNumber("");
+          setModuleTheoryHours("");
+          setModuleLabHours("");
         }}
         onCreate={handleCreateModule}
         title={moduleTitle}
@@ -953,6 +977,13 @@ const InstructorCourseEditor = () => {
         onTitleChange={setModuleTitle}
         onDescriptionChange={setModuleDescription}
         isCreating={createModuleMutation.isPending}
+        isHealth={isHealth}
+        unitNumber={moduleUnitNumber}
+        targetTheoryHours={moduleTheoryHours}
+        targetLabHours={moduleLabHours}
+        onUnitNumberChange={setModuleUnitNumber}
+        onTargetTheoryHoursChange={setModuleTheoryHours}
+        onTargetLabHoursChange={setModuleLabHours}
       />
 
       <LessonModal
@@ -977,6 +1008,7 @@ const InstructorCourseEditor = () => {
           onAdd={handleCreateContent}
           lessonId={selectedLessonId}
           isAdding={createContentMutation.isPending}
+          isHealth={isHealth}
         />
       )}
 

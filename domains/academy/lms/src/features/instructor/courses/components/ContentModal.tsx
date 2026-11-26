@@ -18,6 +18,7 @@ interface ContentModalProps {
   onAdd: (data: any) => void;
   lessonId: string;
   isAdding: boolean;
+  isHealth?: boolean;
 }
 
 export const ContentModal = ({
@@ -26,12 +27,15 @@ export const ContentModal = ({
   onAdd,
   lessonId,
   isAdding,
+  isHealth = false,
 }: ContentModalProps) => {
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"PDF" | "VIDEO" | "TEXT">("PDF");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [activeTab, setActiveTab] = useState("upload");
+  const [isDownloadable, setIsDownloadable] = useState(true);
+  const [visibility, setVisibility] = useState("ALL");
 
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -67,6 +71,8 @@ export const ContentModal = ({
     setFile(null);
     setActiveTab("upload");
     setUploadProgress(0);
+    setIsDownloadable(true);
+    setVisibility("ALL");
   };
 
   const handleAdd = () => {
@@ -78,6 +84,10 @@ export const ContentModal = ({
       formData.append("title", title);
       formData.append("type", type);
       formData.append("description", title);
+      if (isHealth) {
+        formData.append("isDownloadable", String(isDownloadable));
+        formData.append("visibility", visibility);
+      }
       formData.append("file", file);
       onAdd(formData);
     } else {
@@ -86,6 +96,7 @@ export const ContentModal = ({
         title,
         type,
         url: activeTab === "url" ? url : "",
+        ...(isHealth ? { isDownloadable, visibility } : {}),
       });
     }
   };
@@ -242,6 +253,43 @@ export const ContentModal = ({
               </div>
             </TabsContent>
           </Tabs>
+
+          {isHealth && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-700">
+                  Visibility Rule
+                </label>
+                <select
+                  value={visibility}
+                  onChange={(e) => setVisibility(e.target.value)}
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium outline-none"
+                >
+                  <option value="ALL">Visible to Enrolled Students</option>
+                  <option value="INSTRUCTOR_ONLY">Instructor Only</option>
+                  <option value="KEY_AFTER_SUBMISSION">
+                    KEY (Unlock After Exercise Submit)
+                  </option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50/70">
+                <div>
+                  <p className="text-xs font-medium text-slate-800">
+                    Allow Download
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Disable for protected exams/KEYs
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isDownloadable}
+                  onChange={(e) => setIsDownloadable(e.target.checked)}
+                  className="h-4 w-4 accent-primary cursor-pointer"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">

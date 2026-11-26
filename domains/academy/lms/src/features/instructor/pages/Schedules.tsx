@@ -32,7 +32,17 @@ import {
   useTeachingSchedules,
   useInstructorCourses,
   useCohorts,
+  useCohortLiveSessions,
+  useConfirmLiveSessionAttendance,
 } from "@/hooks/useAcademy";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useCohortAdmissions } from "@/features/admissions/hooks/useAdmissions";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,6 +69,8 @@ const typeColors: Record<string, string> = {
 const InstructorSchedules = () => {
   const [isAdding, setIsAdding] = useState(false);
   const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
+  const [attendanceSession, setAttendanceSession] = useState<any | null>(null);
+  const [attendanceMap, setAttendanceMap] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState<FormState>({
     title: "",
     description: "",
@@ -85,6 +97,14 @@ const InstructorSchedules = () => {
   const createScheduleMutation = useCreateTeachingSchedule();
   const updateScheduleMutation = useUpdateTeachingSchedule();
   const deleteScheduleMutation = useDeleteTeachingSchedule();
+  const confirmAttendanceMutation = useConfirmLiveSessionAttendance();
+  const { data: liveSessionsData } = useCohortLiveSessions(
+    attendanceSession?.cohortId,
+    Boolean(attendanceSession?.cohortId),
+  );
+  const { data: attendanceAdmissions } = useCohortAdmissions(
+    attendanceSession?.cohortId ? Number(attendanceSession.cohortId) : 0,
+  );
 
   const courses = coursesData?.courses || [];
   const cohorts = (cohortsData as any)?.cohorts || [];
@@ -602,6 +622,20 @@ const InstructorSchedules = () => {
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
+                              {session.cohortId && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setAttendanceMap({});
+                                    setAttendanceSession(session);
+                                  }}
+                                  className="h-7 px-2.5 text-[11px] font-medium text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                                >
+                                  Attendance
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="outline"
@@ -684,6 +718,119 @@ const InstructorSchedules = () => {
           </div>
         </div>
       </main>
+      {/* Live Session Attendance Modal (20-Cap) */}
+      <Dialog
+        open={!!attendanceSession}
+        onOpenChange={(open) => !open && setAttendanceSession(null)}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Live Session Attendance</DialogTitle>
+            <DialogDescription>
+              {attendanceSession?.title} — Confirm student attendance (max 20
+              students per live session).
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            const liveList = Array.isArray(liveSessionsData)
+              ? liveSessionsData
+              : (liveSessionsData as any)?.items ||
+                (liveSessionsData as any)?.sessions ||
+                [];
+            const matchedSession = liveList.find(
+              (s: any) => String(s.id) === String(attendanceSession?.id),
+            );
+            const regs: any[] = matchedSession?.registrations || [];
+            const apps: any[] = Array.isArray(attendanceAdmissions)
+              ? attendanceAdmissions
+              : (attendanceAdmissions as any)?.items || [];
+            const roster =
+              regs.length > 0
+                ? regs.map((r: any) => ({
+                    userId: String(r.userId || r.user?.id),
+                    name:
+                      `${r.user?.firstname || ""} ${r.user?.lastname || ""}`.trim() ||
+                      r.user?.email ||
+                      String(r.userId),
+                    attended:
+                      attendanceMap[String(r.userId)] ?? Boolean(r.attended),
+                  }))
+                : apps.map((a: any) => ({
+                    userId: String(a.userId || a.user?.id),
+                    name:
+                      `${a.user?.firstname || ""} ${a.user?.lastname || ""}`.trim() ||
+                      a.user?.email ||
+                      String(a.userId),
+                    attended: attendanceMap[String(a.userId)] ?? false,
+                  }));
+
+            return (
+              <div className="space-y-4 pt-2">
+                {roster.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">
+                    No registered students found for this session yet.
+                  </p>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto space-y-2">
+                    {roster.map((stu) => (
+                      <label
+                        key={stu.userId}
+                        className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span className="text-sm font-medium text-slate-800">
+                          {stu.name}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={stu.attended}
+                          onChange={(e) =>
+                            setAttendanceMap((prev) => ({
+                              ...prev,
+                              [stu.userId]: e.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 accent-primary"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAttendanceSession(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={
+                      roster.length === 0 || confirmAttendanceMutation.isPending
+                    }
+                    onClick={() => {
+                      confirmAttendanceMutation.mutate(
+                        {
+                          scheduleId: attendanceSession.id,
+                          attendees: roster.map((r) => ({
+                            userId: r.userId,
+                            attended: r.attended,
+                          })),
+                        },
+                        { onSuccess: () => setAttendanceSession(null) },
+                      );
+                    }}
+                  >
+                    {confirmAttendanceMutation.isPending
+                      ? "Saving..."
+                      : "Confirm Attendance"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </InstructorLayout>
   );
 };
