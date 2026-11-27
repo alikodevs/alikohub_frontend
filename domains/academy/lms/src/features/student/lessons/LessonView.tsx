@@ -245,7 +245,9 @@ const LmsLearn = () => {
     "video" | "reading" | "quiz" | "pdf" | "discussion"
   >("video");
   const [activeModuleId, setActiveModuleId] = useState<string | number | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
+  );
   const [isPdfViewerOpen, setIsPdfViewerOpen] = useState(false);
   const [selectedAnswers, setSelectedAnswers] = useState<
     Record<string, string>
@@ -2716,10 +2718,11 @@ const LmsLearn = () => {
         {/* Left Outline Sidebar */}
         <aside
           className={cn(
-            "w-72 lg:w-80 shrink-0 bg-white border-r border-[#E1E7F1] flex flex-col h-full transition-all duration-300 z-20",
+            "w-72 lg:w-80 shrink-0 bg-white border-r border-[#E1E7F1] flex flex-col h-full transition-all duration-300",
+            "fixed inset-y-0 left-0 z-50 lg:static lg:z-20",
             isSidebarOpen
-              ? "translate-x-0"
-              : "-translate-x-full lg:translate-x-0 lg:w-0 lg:border-r-0 lg:overflow-hidden absolute lg:relative",
+              ? "translate-x-0 shadow-2xl lg:shadow-none"
+              : "-translate-x-full pointer-events-none lg:pointer-events-auto lg:translate-x-0 lg:w-0 lg:border-r-0 lg:overflow-hidden",
           )}
         >
           {/* Progress Header */}
@@ -2769,7 +2772,7 @@ const LmsLearn = () => {
                     {effectiveProgress}%
                   </span>
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <span className="text-xs font-bold font-heading text-slate-900 block truncate">
                     Course progress
                   </span>
@@ -2777,6 +2780,14 @@ const LmsLearn = () => {
                     {completedLessonsCount} of {totalCourseLessons} lessons · {hoursLeft}h left
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                  aria-label="Close course content"
+                >
+                  <X size={18} />
+                </button>
               </div>
             );
           })()}
@@ -2915,6 +2926,7 @@ const LmsLearn = () => {
                               setActiveItemId(null);
                               setActiveItemType("reading");
                             }
+                            if (window.innerWidth < 1024) setIsSidebarOpen(false);
                           }}
                           disabled={!isUnlocked}
                           className={cn(
@@ -2966,7 +2978,7 @@ const LmsLearn = () => {
                                         ? "video"
                                         : "reading",
                                     );
-                                    if (window.innerWidth < 900)
+                                    if (window.innerWidth < 1024)
                                       setIsSidebarOpen(false);
                                   }}
                                   className={cn(
@@ -3022,7 +3034,7 @@ const LmsLearn = () => {
                                     onClick={() => {
                                       setActiveItemId(quizItem.id);
                                       setActiveItemType("quiz");
-                                      if (window.innerWidth < 900)
+                                      if (window.innerWidth < 1024)
                                         setIsSidebarOpen(false);
                                     }}
                                     className={cn(
@@ -3058,7 +3070,7 @@ const LmsLearn = () => {
                         setActiveModuleId(module.id);
                         setActiveLessonId(null);
                         setActiveItemId(`discussion-${module.id}`);
-                        if (window.innerWidth < 900) setIsSidebarOpen(false);
+                        if (window.innerWidth < 1024) setIsSidebarOpen(false);
                       }}
                       className={cn(
                         "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors",
@@ -3083,7 +3095,7 @@ const LmsLearn = () => {
         {/* Mobile Backdrop */}
         {isSidebarOpen && (
           <div
-            className="fixed inset-0 bg-slate-900/20 backdrop-blur-xs z-10 lg:hidden"
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}

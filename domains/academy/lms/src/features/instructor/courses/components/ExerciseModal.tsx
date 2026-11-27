@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -358,11 +359,11 @@ export const ExerciseModal = ({
               <label className="text-sm font-bold text-slate-800 text-right block">
                 Points
               </label>
-              <Input
-                type="number"
+              <NumericInput
+                min={0}
                 value={formData.points}
-                onChange={(e) =>
-                  setFormData({ ...formData, points: parseInt(e.target.value) || 0 })
+                onValueChange={(val) =>
+                  setFormData({ ...formData, points: val })
                 }
                 className="bg-white border-slate-200 h-12 rounded-xl text-center focus-visible:ring-[#F5C07A]"
               />

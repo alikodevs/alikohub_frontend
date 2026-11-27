@@ -1,6 +1,7 @@
 import React from "react";
 import { PlusCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { sanitizeNumericString } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,11 +87,13 @@ export const ModuleModal = ({
                   Unit # (0–9)
                 </label>
                 <Input
-                  type="number"
-                  min={0}
-                  max={9}
+                  type="text"
+                  inputMode="numeric"
                   value={unitNumber}
-                  onChange={(e) => onUnitNumberChange?.(e.target.value)}
+                  onChange={(e) => {
+                    const val = sanitizeNumericString(e.target.value, false);
+                    if (val !== null) onUnitNumberChange?.(val);
+                  }}
                   placeholder="0"
                   className="h-10"
                 />
@@ -100,12 +103,14 @@ export const ModuleModal = ({
                   Theory Hours
                 </label>
                 <Input
-                  type="number"
-                  min={0}
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   value={targetTheoryHours}
-                  onChange={(e) => onTargetTheoryHoursChange?.(e.target.value)}
-                  placeholder="e.g. 4"
+                  onChange={(e) => {
+                    const val = sanitizeNumericString(e.target.value, true);
+                    if (val !== null) onTargetTheoryHoursChange?.(val);
+                  }}
+                  placeholder="0"
                   className="h-10"
                 />
               </div>
@@ -114,12 +119,14 @@ export const ModuleModal = ({
                   Lab Hours
                 </label>
                 <Input
-                  type="number"
-                  min={0}
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   value={targetLabHours}
-                  onChange={(e) => onTargetLabHoursChange?.(e.target.value)}
-                  placeholder="e.g. 2"
+                  onChange={(e) => {
+                    const val = sanitizeNumericString(e.target.value, true);
+                    if (val !== null) onTargetLabHoursChange?.(val);
+                  }}
+                  placeholder="0"
                   className="h-10"
                 />
               </div>

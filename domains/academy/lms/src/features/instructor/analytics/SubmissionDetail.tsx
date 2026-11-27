@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
 import {
@@ -406,14 +407,12 @@ const ResponseCard: React.FC<ResponseCardProps> = ({
                   Awarded Score (Points)
                 </label>
                 <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
+                  <NumericInput
+                    allowDecimal
                     min={0}
                     max={maxPoints}
-                    step={0.5}
                     value={scoreInput}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value) || 0;
+                    onValueChange={(val) => {
                       setScoreInput(val);
                       setIsCorrectInput(val >= maxPoints * 0.8);
                     }}

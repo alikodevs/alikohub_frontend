@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { NumericInput } from "@/components/ui/numeric-input";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
 import StudentLayout from "@/features/student/components/StudentLayout";
 import {
@@ -846,13 +847,13 @@ export const ClinicalTrainingPage: React.FC = () => {
                 <label className="text-xs font-medium text-slate-700 block mb-1">
                   Credited Clinical Hours (Max 12.0)
                 </label>
-                <Input
-                  type="number"
+                <NumericInput
+                  allowDecimal
                   min={1}
                   max={12}
-                  step={0.5}
+                  defaultValueOnBlur={1}
                   value={hoursCredited}
-                  onChange={(e) => setHoursCredited(Number(e.target.value))}
+                  onValueChange={setHoursCredited}
                   className="h-9 text-xs bg-white border-slate-200 rounded-xl"
                   required
                 />
@@ -929,13 +930,12 @@ export const ClinicalTrainingPage: React.FC = () => {
                   <label className="text-xs font-medium text-slate-700 block mb-1">
                     Hours Completed
                   </label>
-                  <Input
-                    type="number"
+                  <NumericInput
+                    allowDecimal
                     min={0}
                     max={12}
-                    step={0.5}
                     value={attendanceHours}
-                    onChange={(e) => setAttendanceHours(Number(e.target.value))}
+                    onValueChange={setAttendanceHours}
                     className="h-9 text-xs bg-white border-slate-200 rounded-xl"
                   />
                 </div>

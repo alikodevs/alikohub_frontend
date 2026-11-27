@@ -1,5 +1,6 @@
 import { Layout, Upload, DollarSign } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { sanitizeNumericString } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Course } from "@/types/academy";
 
@@ -82,8 +83,8 @@ export const BasicInfoTab = ({
                   inputMode="decimal"
                   value={formData.price}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                    const val = sanitizeNumericString(e.target.value, true);
+                    if (val !== null) {
                       onFormDataChange({ ...formData, price: val });
                     }
                   }}
@@ -107,8 +108,8 @@ export const BasicInfoTab = ({
                   inputMode="decimal"
                   value={formData.priceInUsd}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                    const val = sanitizeNumericString(e.target.value, true);
+                    if (val !== null) {
                       onFormDataChange({ ...formData, priceInUsd: val });
                     }
                   }}

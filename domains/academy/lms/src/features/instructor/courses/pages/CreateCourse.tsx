@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { sanitizeNumericString } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
@@ -638,8 +639,8 @@ const InstructorCreateCourse = () => {
                         inputMode="numeric"
                         value={formData.estimatedTime}
                         onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "" || /^\d+$/.test(val))
+                          const val = sanitizeNumericString(e.target.value, false);
+                          if (val !== null)
                             handleUpdateField({ estimatedTime: val });
                         }}
                         placeholder="e.g. 80"
@@ -721,8 +722,8 @@ const InstructorCreateCourse = () => {
                         inputMode="decimal"
                         value={formData.price}
                         onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                          const val = sanitizeNumericString(e.target.value, true);
+                          if (val !== null) {
                             handleUpdateField({ price: val });
                           }
                         }}
@@ -748,8 +749,8 @@ const InstructorCreateCourse = () => {
                         inputMode="decimal"
                         value={formData.priceInUsd}
                         onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                          const val = sanitizeNumericString(e.target.value, true);
+                          if (val !== null) {
                             handleUpdateField({ priceInUsd: val });
                           }
                         }}

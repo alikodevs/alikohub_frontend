@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { useSearchParams } from "react-router-dom";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
 import StudentLayout from "@/features/student/components/StudentLayout";
@@ -1163,12 +1164,12 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                   <label className="text-xs font-medium text-slate-600 block mb-1">
                     Attempt Number
                   </label>
-                  <Input
-                    type="number"
+                  <NumericInput
                     min={1}
                     max={10}
+                    defaultValueOnBlur={1}
                     value={attemptCount}
-                    onChange={(e) => setAttemptCount(Number(e.target.value) || 1)}
+                    onValueChange={setAttemptCount}
                     className="h-9 text-xs rounded-xl"
                   />
                 </div>
@@ -1267,12 +1268,11 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                 <label className="text-xs font-medium text-slate-700">
                   Years of Long-Term Care Experience
                 </label>
-                <Input
-                  type="number"
+                <NumericInput
                   min={0}
                   max={50}
                   value={yearsExperience}
-                  onChange={(e) => setYearsExperience(Number(e.target.value) || 0)}
+                  onValueChange={setYearsExperience}
                   className="h-9 text-xs rounded-xl"
                 />
               </div>

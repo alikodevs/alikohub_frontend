@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -567,15 +568,14 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
                     <span className="text-xs font-semibold text-slate-700">
                       Min Replies
                     </span>
-                    <Input
-                      type="number"
+                    <NumericInput
                       min={0}
                       max={10}
                       value={newTopicForm.minReplies}
-                      onChange={(e) =>
+                      onValueChange={(val) =>
                         setNewTopicForm((prev) => ({
                           ...prev,
-                          minReplies: Number(e.target.value) || 0,
+                          minReplies: val,
                         }))
                       }
                       className="h-7 w-16 text-xs text-center"

@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -466,15 +467,12 @@ export const RubricBuilderModal: React.FC<RubricBuilderModalProps> = ({
                         <span className="text-xs text-slate-400 font-semibold">
                           Max:
                         </span>
-                        <Input
-                          type="number"
+                        <NumericInput
+                          allowDecimal
+                          min={0}
                           value={criterion.maxPoints}
-                          onChange={(e) =>
-                            handleCriterionChange(
-                              cIdx,
-                              "maxPoints",
-                              parseFloat(e.target.value) || 0
-                            )
+                          onValueChange={(val) =>
+                            handleCriterionChange(cIdx, "maxPoints", val)
                           }
                           className="bg-white font-bold text-xs h-9 rounded-lg text-center"
                         />
@@ -546,16 +544,12 @@ export const RubricBuilderModal: React.FC<RubricBuilderModalProps> = ({
                             className="h-7 text-xs font-bold border-none p-0 focus-visible:ring-0"
                           />
                           <div className="flex items-center gap-1 shrink-0">
-                            <Input
-                              type="number"
+                            <NumericInput
+                              allowDecimal
+                              min={0}
                               value={level.points}
-                              onChange={(e) =>
-                                handleLevelChange(
-                                  cIdx,
-                                  lIdx,
-                                  "points",
-                                  parseFloat(e.target.value) || 0
-                                )
+                              onValueChange={(val) =>
+                                handleLevelChange(cIdx, lIdx, "points", val)
                               }
                               className="w-12 h-6 text-[11px] font-bold text-center p-0.5 rounded border-slate-200"
                             />

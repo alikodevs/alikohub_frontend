@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumericInput } from "@/components/ui/numeric-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/features/auth/hooks/useAuth";
@@ -205,15 +206,12 @@ const InstructorSettings = () => {
                       <Label htmlFor="yearsLtc">
                         Years Long-Term Care Experience *
                       </Label>
-                      <Input
+                      <NumericInput
                         id="yearsLtc"
-                        type="number"
                         min={0}
                         max={60}
                         value={yearsLongTermCareExp}
-                        onChange={(e) =>
-                          setYearsLongTermCareExp(Number(e.target.value) || 0)
-                        }
+                        onValueChange={setYearsLongTermCareExp}
                         required
                       />
                     </div>
