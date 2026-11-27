@@ -27,27 +27,41 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { useEnrollments, useRegisterForLiveSession } from "@/hooks/useAcademy";
+import { useEnrollments, useRegisterForLiveSession, isHealthCourse } from "@/hooks/useAcademy";
 import { useMyTransactions } from "@/features/student/hooks/usePayment";
 import {
   format,
   startOfWeek,
   endOfWeek,
+  startOfDay,
+  endOfDay,
   addDays,
   isSameDay,
   isToday,
   addWeeks,
   subWeeks,
+  differenceInCalendarDays,
 } from "date-fns";
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { academyService } from "@/services/academyService";
 import { wabonComplianceService } from "@/features/rubric/services/wabonComplianceService";
+import {
+  StructuredLearningSchedule,
+  type CourseWithoutCohortSummary,
+} from "@/features/student/components/StructuredLearningSchedule";
+import type {
+  CohortClinicalShiftItem,
+  Enrollment,
+  HealthCohortScheduleResponse,
+  LiveAndLabSessionItem,
+} from "@/types/academy";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface CalendarEvent {
   id: string | number;
+  rawScheduleId?: number;
   title: string;
   subtitle?: string;
   startTime: Date;
@@ -66,8 +80,8 @@ const StudentSchedules = () => {
   const { data: enrollments, isLoading: enrollmentsLoading } = useEnrollments();
   const { data: myTransactions } = useMyTransactions();
 
-  // View state: Week timetable and full List/Agenda (aligned with backend schedule truth)
-  const [viewMode, setViewMode] = useState<"week" | "list">("week");
+  // View state: Structured Learning Plan, Week timetable, and Sessions Agenda
+  const [viewMode, setViewMode] = useState<"plan" | "week" | "list">("plan");
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
 
@@ -108,7 +122,13 @@ const StudentSchedules = () => {
   const enrollmentLookup = useMemo(() => {
     const lookup: Record<
       number,
-      { title: string; thumbnail?: string; cohortName?: string; category?: string }
+      {
+        title: string;
+        thumbnail?: string;
+        cohortName?: string;
+        category?: string;
+        domain?: string;
+      }
     > = {};
     if (!enrollments) return lookup;
     enrollments.forEach((e: any) => {
@@ -119,11 +139,36 @@ const StudentSchedules = () => {
           thumbnail: e.course?.thumbnail,
           cohortName: e.cohort?.name,
           category: e.course?.category,
+          domain: e.course?.domain ?? e.cohort?.course?.domain,
         };
       }
     });
     return lookup;
   }, [enrollments]);
+
+  const coursesWithoutCohort = useMemo<CourseWithoutCohortSummary[]>(() => {
+    if (!enrollments) return [];
+    const seen = new Set<number>();
+    const list: CourseWithoutCohortSummary[] = [];
+    (enrollments as Enrollment[]).forEach((e) => {
+      const isActive =
+        e.status === "ACTIVE" ||
+        e.status === "COMPLETED" ||
+        completedTxCourseIds.has(e.courseId ?? e.course?.id);
+      const cId = Number(e.courseId ?? e.course?.id);
+      const hasCohort = Boolean(e.cohortId ?? e.cohort?.id);
+      if (isActive && cId && !hasCohort && !seen.has(cId)) {
+        seen.add(cId);
+        list.push({
+          courseId: cId,
+          title: e.course?.title || `Course #${cId}`,
+          domain: e.course?.domain,
+          category: e.course?.category,
+        });
+      }
+    });
+    return list;
+  }, [enrollments, completedTxCourseIds]);
 
   // Enrolled cohort IDs for clinical shifts and pacing
   const enrolledCohortIds = useMemo(() => {
@@ -183,6 +228,22 @@ const StudentSchedules = () => {
     })),
   });
 
+  // Fetch structured cohort learning schedules from backend (single source of truth)
+  const cohortScheduleQueries = useQueries({
+    queries: enrolledCohortIds.map((cohortId) => ({
+      queryKey: ["health-cohort-schedule", String(cohortId)],
+      queryFn: () => academyService.health.getCohortSchedule(String(cohortId)),
+      enabled: !!cohortId,
+      staleTime: 60 * 1000,
+    })),
+  });
+
+  const cohortSchedules = useMemo(() => {
+    return cohortScheduleQueries
+      .map((q) => q.data as HealthCohortScheduleResponse | undefined)
+      .filter((d): d is HealthCohortScheduleResponse => Boolean(d?.cohortId));
+  }, [cohortScheduleQueries]);
+
   const registerLiveSessionMutation = useRegisterForLiveSession();
 
   const liveSessionsById = useMemo(() => {
@@ -198,10 +259,14 @@ const StudentSchedules = () => {
     return map;
   }, [liveSessionQueries]);
 
+  const isCohortSchedulesLoading =
+    enrollmentsLoading || cohortScheduleQueries.some((q) => q.isLoading);
+
   const isSchedulesLoading =
     enrollmentsLoading ||
     scheduleQueries.some((q) => q.isLoading) ||
-    clinicalShiftQueries.some((q) => q.isLoading);
+    clinicalShiftQueries.some((q) => q.isLoading) ||
+    cohortScheduleQueries.some((q) => q.isLoading);
 
   // Flatten clinical shifts from backend
   const clinicalShifts = useMemo(() => {
@@ -248,7 +313,7 @@ const StudentSchedules = () => {
   }, [scheduleQueries]);
 
   // Split into upcoming and past based on current time
-  const now = new Date();
+  const now = useMemo(() => new Date(), []);
   const upcomingSchedules = useMemo(
     () => allSchedules.filter((s) => new Date(s.endTime || s.startTime) >= now),
     [allSchedules, now],
@@ -267,6 +332,7 @@ const StudentSchedules = () => {
       const courseInfo = enrollmentLookup[s.courseId];
       events.push({
         id: `schedule-${s.id}`,
+        rawScheduleId: Number(s.id),
         title: s.title,
         subtitle: s.description || courseInfo?.title,
         startTime: new Date(s.startTime),
@@ -292,8 +358,8 @@ const StudentSchedules = () => {
       if (cs.endTime) {
         const parsedEnd = new Date(cs.endTime);
         if (!isNaN(parsedEnd.getTime())) end = parsedEnd;
-      } else {
-        end = new Date(start.getTime() + (cs.hoursCredited || 4) * 3600000);
+      } else if (cs.hoursCredited) {
+        end = new Date(start.getTime() + cs.hoursCredited * 3600000);
       }
 
       events.push({
@@ -305,7 +371,9 @@ const StudentSchedules = () => {
         type: "CLINICAL_SHIFT",
         cohortName: cs.cohort?.name,
         location: cs.facilityName || "Assigned Facility",
-        description: `Hands-on clinical training shift at ${cs.facilityName || "facility"}. Hours credited: ${cs.hoursCredited || 4}h.`,
+        description: cs.hoursCredited != null
+          ? `Hands-on clinical training shift at ${cs.facilityName || "facility"}. Hours credited: ${cs.hoursCredited}h.`
+          : `Hands-on clinical training shift at ${cs.facilityName || "facility"}.`,
         hoursCredited: cs.hoursCredited,
         instructorName: cs.instructor
           ? `${cs.instructor.firstName || ""} ${cs.instructor.lastName || ""}`.trim()
@@ -338,11 +406,87 @@ const StudentSchedules = () => {
     );
   }, [cohortPacingSummaries]);
 
+  // Structured activity due counts from backend cohort schedule
+  const pendingActivitiesStats = useMemo(() => {
+    const todayStart = startOfDay(now);
+    let overdue = 0;
+    let dueWithin7Days = 0;
+    let totalPending = 0;
+
+    cohortSchedules.forEach((sch) => {
+      sch.pacedUnitSchedule.forEach((unit) => {
+        unit.lessons.forEach((lesson) => {
+          if (lesson.completed) return;
+          totalPending += 1;
+          const due = new Date(lesson.dueDate || lesson.pacedDueDate);
+          if (Number.isNaN(due.getTime())) return;
+          if (endOfDay(due) < todayStart) overdue += 1;
+          else if (differenceInCalendarDays(due, todayStart) <= 7) {
+            dueWithin7Days += 1;
+          }
+        });
+      });
+    });
+
+    const minDaysRemaining = cohortSchedules.reduce<number | null>(
+      (min, sch) => {
+        const d = sch.windowStatus?.daysRemaining;
+        if (typeof d !== "number") return min;
+        return min === null ? d : Math.min(min, d);
+      },
+      null,
+    );
+
+    return { overdue, dueWithin7Days, totalPending, minDaysRemaining };
+  }, [cohortSchedules, now]);
+
   // Week View Dates (Mon - Sun)
   const weekDays = useMemo(() => {
     const start = startOfWeek(currentDate, { weekStartsOn: 1 });
     return Array.from({ length: 7 }).map((_, i) => addDays(start, i));
   }, [currentDate]);
+
+  // Backend activities due within the visible Mon - Sun week calendar window
+  const visibleWeekDueItems = useMemo(() => {
+    if (!cohortSchedules.length || weekDays.length < 7) return [];
+    const rangeStart = startOfDay(weekDays[0]);
+    const rangeEnd = endOfDay(weekDays[6]);
+    const items: Array<{
+      courseId: number;
+      courseTitle: string;
+      lessonId: number;
+      title: string;
+      type: string;
+      dueDate: string;
+      completed: boolean;
+    }> = [];
+
+    cohortSchedules.forEach((sch) => {
+      sch.pacedUnitSchedule.forEach((unit) => {
+        unit.lessons.forEach((lesson) => {
+          const rawDue = lesson.dueDate || lesson.pacedDueDate;
+          const due = new Date(rawDue);
+          if (Number.isNaN(due.getTime())) return;
+          if (due >= rangeStart && due <= rangeEnd) {
+            items.push({
+              courseId: sch.courseId,
+              courseTitle: sch.courseTitle,
+              lessonId: lesson.id,
+              title: lesson.title,
+              type: lesson.type,
+              dueDate: rawDue,
+              completed: lesson.completed,
+            });
+          }
+        });
+      });
+    });
+
+    items.sort(
+      (a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
+    );
+    return items;
+  }, [cohortSchedules, weekDays]);
 
   // Week Navigation handlers
   const handlePrev = () => {
@@ -355,6 +499,7 @@ const StudentSchedules = () => {
 
   const handleToday = () => {
     setCurrentDate(new Date());
+    if (viewMode === "plan") setViewMode("week");
   };
 
   // Toggle Reminders
@@ -456,26 +601,30 @@ const StudentSchedules = () => {
                 My Schedule
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-medium m-0 mt-0.5">
-                Live sessions, clinical shifts and deadlines for your enrolled courses
+                Structured learning plan, paced deadlines, live sessions and clinical shifts
               </p>
             </div>
           </div>
 
           <div className="flex items-center flex-wrap gap-2.5">
-            {/* View Switcher: Week vs List (Agenda) */}
+            {/* View Switcher: Learning Plan vs Week vs Agenda List */}
             <div className="bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 flex items-center shadow-2xs">
-              {(["week", "list"] as const).map((mode) => (
+              {(["plan", "week", "list"] as const).map((mode) => (
                 <button
                   key={mode}
                   onClick={() => setViewMode(mode)}
                   className={cn(
-                    "px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all",
+                    "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer",
                     viewMode === mode
                       ? "bg-white text-slate-900 shadow-xs"
                       : "text-slate-500 hover:text-slate-800",
                   )}
                 >
-                  {mode === "week" ? "Week View" : "Agenda / List"}
+                  {mode === "plan"
+                    ? "Learning Plan"
+                    : mode === "week"
+                      ? "Week View"
+                      : "Agenda / List"}
                 </button>
               ))}
             </div>
@@ -580,12 +729,25 @@ const StudentSchedules = () => {
             </div>
             <div className="mt-4">
               <span className="text-2xl font-bold font-heading text-slate-900 leading-none block">
-                {dueSoonDeadlines.length}
+                {cohortSchedules.length > 0
+                  ? pendingActivitiesStats.overdue +
+                    pendingActivitiesStats.dueWithin7Days
+                  : dueSoonDeadlines.length}
               </span>
               <span className="text-xs text-slate-400 font-medium mt-1 block truncate">
-                {dueSoonDeadlines.length > 0
-                  ? `${dueSoonDeadlines[0].summary?.pacing?.daysRemainingInCohort}d left in cohort`
-                  : "All on track"}
+                {cohortSchedules.length > 0
+                  ? `${
+                      pendingActivitiesStats.overdue > 0
+                        ? `${pendingActivitiesStats.overdue} overdue · `
+                        : ""
+                    }${pendingActivitiesStats.totalPending} pending${
+                      pendingActivitiesStats.minDaysRemaining != null
+                        ? ` · ${pendingActivitiesStats.minDaysRemaining}d window`
+                        : ""
+                    }`
+                  : dueSoonDeadlines.length > 0
+                    ? `${dueSoonDeadlines[0].summary?.pacing?.daysRemainingInCohort}d left in cohort`
+                    : "All on track"}
               </span>
             </div>
           </div>
@@ -593,8 +755,65 @@ const StudentSchedules = () => {
 
         {/* ── Main Layout: Calendar Grid (Left) + Sidebar (Right) ────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Main Calendar View (8 cols) */}
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+          {/* Main Schedule Workspace (8 cols) */}
+          <div className="lg:col-span-8 space-y-5">
+            {viewMode === "plan" ? (
+              <StructuredLearningSchedule
+                schedules={cohortSchedules}
+                liveSessionsById={liveSessionsById}
+                isLoading={isCohortSchedulesLoading}
+                onSelectSession={(item, kind, ctx) => {
+                  if (kind === "CLINICAL") {
+                    const cs = item as CohortClinicalShiftItem;
+                    const start = new Date(cs.startTime || cs.shiftDate);
+                    const end = cs.endTime
+                      ? new Date(cs.endTime)
+                      : new Date(
+                          start.getTime() + (cs.hoursCredited || 4) * 3600000,
+                        );
+                    setSelectedEvent({
+                      id: `clinical-${cs.id}`,
+                      title: "Clinical Shift",
+                      subtitle: cs.facilityName || "Clinical Facility",
+                      startTime: Number.isNaN(start.getTime())
+                        ? new Date()
+                        : start,
+                      endTime: Number.isNaN(end.getTime()) ? new Date() : end,
+                      type: "CLINICAL_SHIFT",
+                      courseId: ctx.courseId,
+                      courseTitle: ctx.courseTitle,
+                      cohortName: ctx.cohortName,
+                      location: cs.facilityName || "Assigned Facility",
+                      description: `Hands-on clinical training shift at ${cs.facilityName}. Hours credited: ${cs.hoursCredited}h.`,
+                      hoursCredited: cs.hoursCredited,
+                    });
+                  } else {
+                    const s = item as LiveAndLabSessionItem;
+                    setSelectedEvent({
+                      id: `schedule-${s.id}`,
+                      rawScheduleId: Number(s.id),
+                      title: s.title,
+                      subtitle: s.description || ctx.courseTitle,
+                      startTime: new Date(s.startTime),
+                      endTime: new Date(s.endTime || s.startTime),
+                      type: (s.type as CalendarEvent["type"]) || "LIVE",
+                      courseId: ctx.courseId,
+                      courseTitle: ctx.courseTitle,
+                      cohortName: ctx.cohortName,
+                      location: "Online Classroom",
+                      description: s.description || undefined,
+                    });
+                  }
+                }}
+                onRegisterSession={(scheduleId) =>
+                  registerLiveSessionMutation.mutate(scheduleId)
+                }
+                isRegisteringSession={registerLiveSessionMutation.isPending}
+                registeringScheduleId={registerLiveSessionMutation.variables}
+                coursesWithoutCohort={coursesWithoutCohort}
+              />
+            ) : (
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
             {/* Calendar Sub-header with range & navigation */}
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
               <div className="flex items-center gap-3">
@@ -632,6 +851,37 @@ const StudentSchedules = () => {
 
             {/* ── Week View Timetable (V2 Design: Mon - Sun) ────────────────── */}
             {viewMode === "week" && (
+              <>
+                {visibleWeekDueItems.length > 0 && (
+                  <div className="px-4 py-3 bg-blue-50/50 border-b border-slate-100 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A65A0] mr-1">
+                      Due this week:
+                    </span>
+                    {visibleWeekDueItems.map((dueItem) => (
+                      <Link
+                        key={`${dueItem.courseId}-${dueItem.lessonId}`}
+                        to={`/learn/${dueItem.courseId}?lessonId=${dueItem.lessonId}`}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors",
+                          dueItem.completed
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-white text-slate-800 border-slate-200 hover:border-[#0A65A0]",
+                        )}
+                      >
+                        <CheckCircle2
+                          className={cn(
+                            "w-3 h-3",
+                            dueItem.completed ? "text-emerald-600" : "text-slate-400",
+                          )}
+                        />
+                        <span className="truncate max-w-[200px]">{dueItem.title}</span>
+                        <span className="text-slate-400">
+                          ({format(new Date(dueItem.dueDate), "EEE")})
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               <div className="overflow-x-auto min-w-full">
                 <div className="min-w-[640px]">
                   {/* Day header row */}
@@ -726,6 +976,7 @@ const StudentSchedules = () => {
                   </div>
                 </div>
               </div>
+              </>
             )}
 
             {/* ── List / Agenda View (Structured chronologically from backend) ── */}
@@ -848,6 +1099,8 @@ const StudentSchedules = () => {
                 )}
               </div>
             )}
+              </div>
+            )}
           </div>
 
           {/* ── Right Sidebar Column (4 cols) ───────────────────────────────── */}
@@ -872,7 +1125,7 @@ const StudentSchedules = () => {
                   enrolledCourseIds.map((cId) => {
                     const info = enrollmentLookup[cId];
                     const cat = (info?.category || info?.title || "").toLowerCase();
-                    const isHealth = cat.includes("health") || cat.includes("nurs") || cat.includes("cna");
+                    const isHealth = isHealthCourse(info);
                     const isTech = cat.includes("tech") || cat.includes("cad") || cat.includes("stem");
 
                     return (
@@ -1087,35 +1340,59 @@ const StudentSchedules = () => {
               {/* Actions */}
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 {selectedEvent.type !== "CLINICAL_SHIFT" && (() => {
-                  const liveMeta = liveSessionsById.get(String(selectedEvent.id));
+                  const lookupId = String(
+                    selectedEvent.rawScheduleId ?? selectedEvent.id,
+                  );
+                  const liveMeta = liveSessionsById.get(lookupId);
+                  const matchedSchedule = cohortSchedules.find(
+                    (sch) =>
+                      sch.courseId === selectedEvent.courseId &&
+                      (!selectedEvent.cohortName ||
+                        sch.cohortName === selectedEvent.cohortName),
+                  );
                   const regCount =
                     liveMeta?.registeredCount ??
                     liveMeta?._count?.registrations ??
                     liveMeta?.registrations?.length ??
                     0;
-                  const maxCap = liveMeta?.maxCapacity ?? 20;
+                  const maxCap: number | null =
+                    liveMeta?.capacity ??
+                    liveMeta?.maxLiveCapacity ??
+                    liveMeta?.maxCapacity ??
+                    matchedSchedule?.maxLiveCapacity ??
+                    null;
                   const alreadyRegistered = Boolean(liveMeta?.isRegistered);
+                  const isFull =
+                    typeof liveMeta?.isFull === "boolean"
+                      ? liveMeta.isFull
+                      : maxCap != null && maxCap > 0 && regCount >= maxCap;
+                  const targetScheduleId =
+                    selectedEvent.rawScheduleId ?? selectedEvent.id;
+                  const seatSummary =
+                    maxCap != null && maxCap > 0
+                      ? `${regCount}/${maxCap}`
+                      : `${regCount}`;
                   return (
                     <Button
                       variant={alreadyRegistered ? "outline" : "default"}
                       disabled={
                         alreadyRegistered ||
-                        regCount >= maxCap ||
+                        isFull ||
                         registerLiveSessionMutation.isPending
                       }
                       onClick={() =>
-                        registerLiveSessionMutation.mutate(selectedEvent.id)
+                        registerLiveSessionMutation.mutate(targetScheduleId)
                       }
                       className="h-10 rounded-xl text-xs font-semibold gap-1.5"
                     >
                       <CheckCircle2 size={14} />
                       {alreadyRegistered
-                        ? `Registered (${regCount}/${maxCap})`
-                        : regCount >= maxCap
-                        ? `Session Full (${regCount}/${maxCap})`
+                        ? `Registered (${seatSummary})`
+                        : isFull
+                        ? `Session Full (${seatSummary})`
                         : registerLiveSessionMutation.isPending
                         ? "Registering..."
-                        : `Register (${regCount}/${maxCap})`}
+                        : `Register (${seatSummary})`}
                     </Button>
                   );
                 })()}

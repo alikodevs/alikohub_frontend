@@ -214,3 +214,171 @@ export interface Enrollment {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface CohortWindowStatus {
+  startDate: string;
+  deadline: string;
+  maxWindowDays: number;
+  daysRemaining: number;
+  alertState: "NORMAL" | "WARNING_21D" | "CRITICAL_7D" | "EXPIRED";
+}
+
+export interface CohortCapacityAndRatios {
+  activeStudentCount: number;
+  maxCapacity: number;
+  maxLiveCapacity: number;
+  instructorCount: number;
+  currentStudentToInstructorRatio: string;
+  maxLabAndClinicalRatio: string;
+  isWithinLabRatio: boolean;
+}
+
+export interface CohortClinicalSummary {
+  totalScheduledHours: number;
+  completedHours: number;
+  targetHours: number;
+}
+
+export interface PacedLessonItem {
+  id: number;
+  title: string;
+  type: string;
+  order: number;
+  estimatedHours: number | null;
+  dueDate: string | null;
+  pacedDueDate: string;
+  weekNumber: number;
+  completed: boolean;
+}
+
+export interface PacedDiscussionItem {
+  id: number;
+  title: string;
+  dueDate: string | null;
+  pacedDueDate: string;
+  weekNumber: number;
+}
+
+export interface PacedUnitScheduleItem {
+  moduleId: number;
+  unitNumber: number | null;
+  title: string;
+  isOrientationModule: boolean;
+  scheduledOpenDate: string | null;
+  effectiveOpenDate: string;
+  weekNumber: number;
+  targetTheoryHours: number | null;
+  targetLabHours: number | null;
+  totalLessons: number;
+  completedLessons: number;
+  percentComplete: number;
+  isCompleted: boolean;
+  lessons: PacedLessonItem[];
+  discussions: PacedDiscussionItem[];
+  dueItems: WeeklyCalendarDueItem[];
+}
+
+export interface LiveAndLabSessionItem {
+  id: number;
+  title: string;
+  description?: string | null;
+  type: string;
+  startTime: string;
+  endTime: string;
+  courseId: number;
+  cohortId?: number | null;
+  weekNumber: number;
+  sessionCategory: "LAB_DAY" | "LIVE_QA" | "RECORDING";
+  instructorProfile?: {
+    userId: string;
+    role: string;
+    specialization?: string | null;
+    bio?: string | null;
+  } | null;
+  liveCapacity?: {
+    enrolledCount: number;
+    maxLiveCapacity: number;
+    spotsRemaining: number;
+    isFull: boolean;
+  };
+  recordingPolicy?: string;
+  labRatio?: {
+    enrolledStudents: number;
+    instructorCount: number;
+    currentRatio: string;
+    maxAllowedRatio: string;
+    isWithinRatio: boolean;
+  };
+}
+
+export interface CohortClinicalShiftItem {
+  id: number;
+  cohortId: number;
+  facilityName: string;
+  instructorId: string;
+  instructorProfile?: {
+    userId: string;
+    role: string;
+    specialization?: string | null;
+  } | null;
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
+  hoursCredited: number;
+  weekNumber: number;
+  enrolledStudents: number;
+  maxRatio: string;
+  myAttendance: {
+    userId: string;
+    hoursCompleted: number;
+    passed: boolean;
+    signedBy?: string | null;
+  } | null;
+}
+
+export interface WeeklyCalendarDueItem {
+  moduleId: number;
+  unitNumber: number | null;
+  lessonId: number;
+  title: string;
+  type: string;
+  dueDate: string;
+  completed: boolean;
+}
+
+export interface WeeklyCalendarWeek {
+  weekNumber: number;
+  startDate: string;
+  endDate: string;
+  programPhase: string;
+  unitsOpening: Array<{
+    moduleId: number;
+    unitNumber: number | null;
+    title: string;
+    isCompleted: boolean;
+    percentComplete: number;
+  }>;
+  dueItems: WeeklyCalendarDueItem[];
+  liveSessions: LiveAndLabSessionItem[];
+  labDays: LiveAndLabSessionItem[];
+  clinicalShifts: CohortClinicalShiftItem[];
+}
+
+export interface HealthCohortScheduleResponse {
+  cohortId: number;
+  cohortName: string;
+  courseId: number;
+  courseTitle: string;
+  domain: CourseDomain;
+  startDate: string;
+  endDate: string;
+  totalWeeks: number;
+  windowStatus: CohortWindowStatus;
+  capacityAndRatios: CohortCapacityAndRatios;
+  clinicalSummary: CohortClinicalSummary;
+  maxLiveCapacity: number;
+  pacedUnitSchedule: PacedUnitScheduleItem[];
+  liveAndLabSessions: LiveAndLabSessionItem[];
+  clinicalShifts: CohortClinicalShiftItem[];
+  weeklyCalendar: WeeklyCalendarWeek[];
+}

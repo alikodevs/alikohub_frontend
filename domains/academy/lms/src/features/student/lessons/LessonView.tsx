@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   useCourseDetails,
   useMarkLessonComplete,
@@ -115,6 +115,9 @@ const parseMaslowAnswer = (raw?: string): Record<string, string> => {
 const LmsLearn = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedLessonId = searchParams.get("lessonId");
+  const appliedRequestedLessonRef = useRef<string | null>(null);
   const { data: course, isLoading } = useCourseDetails(id || "");
   const { data: seatTimeSummary } = useSeatTimeSummary(course?.id || id);
   const { data: enrollments, isLoading: enrollmentsLoading } = useEnrollments();
@@ -586,9 +589,44 @@ const LmsLearn = () => {
     }
   }, [reportData]);
 
-  // Auto-select first accessible lesson/item only on initial load
+  // Auto-select requested lesson (?lessonId=...) or first accessible lesson/item on load
   useEffect(() => {
-    if (course && !activeLessonId && !activeItemId) {
+    if (!course) return;
+
+    if (
+      requestedLessonId &&
+      appliedRequestedLessonRef.current !== requestedLessonId &&
+      flatLessons.length > 0
+    ) {
+      const targetLesson = flatLessons.find(
+        (l) => String(l.id) === String(requestedLessonId),
+      );
+      if (targetLesson) {
+        appliedRequestedLessonRef.current = requestedLessonId;
+        const targetItems = allItems.filter(
+          (i) => String(i.lessonId) === String(targetLesson.id),
+        );
+        setActiveLessonId(targetLesson.id);
+        if (targetItems.length > 0) {
+          setActiveItemId(targetItems[0].id);
+          setActiveItemType(
+            targetItems[0].itemType as "video" | "reading" | "quiz" | "pdf",
+          );
+        } else {
+          setActiveItemId(null);
+          setActiveItemType("reading");
+        }
+        const targetModule = orderedModules.find((m) =>
+          m.lessons?.some((l) => String(l.id) === String(targetLesson.id)),
+        );
+        if (targetModule) {
+          setActiveModuleId(targetModule.id);
+        }
+        return;
+      }
+    }
+
+    if (!activeLessonId && !activeItemId) {
       if (flatLessons.length > 0) {
         const firstLesson = flatLessons[0];
         const firstLessonItems = allItems.filter(
@@ -619,7 +657,15 @@ const LmsLearn = () => {
         }
       }
     }
-  }, [course, activeLessonId, activeItemId, flatLessons, allItems, orderedModules]);
+  }, [
+    course,
+    requestedLessonId,
+    activeLessonId,
+    activeItemId,
+    flatLessons,
+    allItems,
+    orderedModules,
+  ]);
 
   // Keep activeModuleId synchronized with activeLesson
   useEffect(() => {

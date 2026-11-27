@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { academyService } from "@/services/academyService";
+import type { HealthCohortScheduleResponse } from "@/types/academy";
 import { toast } from "sonner";
 
 export const useCourses = (params?: any, options?: any) => {
@@ -271,6 +272,7 @@ export const useMarkLessonComplete = () => {
       queryClient.invalidateQueries({ queryKey: ["course-report"] });
       queryClient.invalidateQueries({ queryKey: ["orientation-status"] });
       queryClient.invalidateQueries({ queryKey: ["health-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["health-cohort-schedule"] });
       queryClient.invalidateQueries({
         queryKey: ["lesson-complete", variables.courseId, variables.lessonId],
       });
@@ -745,6 +747,7 @@ export const useRegisterForLiveSession = () => {
       academyService.instructor.registerForLiveSession(scheduleId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cohort-live-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["health-cohort-schedule"] });
       toast.success("Registered for live session!");
     },
     onError: (error: any) => {
@@ -1340,6 +1343,18 @@ export const useHealthDashboard = (enabled: boolean = true) => {
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     enabled,
+  });
+};
+
+export const useHealthCohortSchedule = (
+  cohortId?: string | number | null,
+  enabled: boolean = true,
+) => {
+  return useQuery<HealthCohortScheduleResponse>({
+    queryKey: ["health-cohort-schedule", cohortId ? String(cohortId) : ""],
+    queryFn: () => academyService.health.getCohortSchedule(String(cohortId!)),
+    enabled: Boolean(cohortId) && enabled,
+    staleTime: 60 * 1000,
   });
 };
 
