@@ -1,11 +1,13 @@
 import React, { useState, useMemo } from "react";
 import { useAdminContentLibrary } from "@/hooks/useAcademy";
+import { useHealthAdminContentLibrary } from "@/features/health-portal/hooks/useHealthPortal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { FileText, Search, Clock, ExternalLink } from "lucide-react";
+import { FileText, Search, Clock, ExternalLink, ShieldCheck } from "lucide-react";
 
 export const AdminContentLibraryTab: React.FC = () => {
   const { data: contentRaw, isLoading } = useAdminContentLibrary();
+  const { data: healthLibrary } = useHealthAdminContentLibrary();
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
 
@@ -49,6 +51,36 @@ export const AdminContentLibraryTab: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {healthLibrary?.summary && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">WABON Unit Videos</p>
+            <p className="text-xl font-bold text-slate-900 mt-1">
+              {healthLibrary.summary.linkedVideos ?? 0} / {healthLibrary.summary.totalVideos ?? 0}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Skill Demo Videos</p>
+            <p className="text-xl font-bold text-slate-900 mt-1">
+              {healthLibrary.summary.skillDemoVideosLinked ?? 0} / {healthLibrary.summary.totalSkills ?? 0}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Login-Only Compliance</p>
+            <p className="text-xl font-bold text-emerald-700 mt-1 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4" />
+              {healthLibrary.summary.loginOnlyCompliancePercent ?? 100}%
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase text-slate-500">Pending / Missing</p>
+            <p className="text-xl font-bold text-amber-700 mt-1">
+              {healthLibrary.missingItems?.length ?? 0}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">

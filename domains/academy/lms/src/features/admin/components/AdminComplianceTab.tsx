@@ -7,6 +7,7 @@ import {
   useExerciseExamSessions,
   useAuditExamSessionMutation,
 } from "@/features/rubric/hooks/useComplianceDossier";
+import { useCourseIntegrityAudit } from "@/features/health-portal/hooks/useHealthPortal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,10 @@ export const AdminComplianceTab: React.FC = () => {
     courseId,
     cohortId,
   );
+
+  // Course-level Integrity Audit by Unit (GET /health/admin/integrity-audit/:courseId)
+  const { data: courseIntegrityAudit, isLoading: courseAuditLoading } =
+    useCourseIntegrityAudit(courseId);
 
   // 4.15 Exam Session Audit (lookup by exerciseId + audit session)
   const [exerciseIdInput, setExerciseIdInput] = useState("");
@@ -342,6 +347,50 @@ export const AdminComplianceTab: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {courseId && (
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+              Unit-by-Unit Integrity Audit (Course #{courseId})
+            </div>
+            {courseAuditLoading ? (
+              <div className="p-4 text-xs text-slate-400 text-center">
+                Loading unit integrity audit...
+              </div>
+            ) : Array.isArray(courseIntegrityAudit?.units) && courseIntegrityAudit.units.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-[11px] uppercase text-slate-500">
+                      <th className="py-2 px-4">Unit</th>
+                      <th className="py-2 px-3">Sessions</th>
+                      <th className="py-2 px-3">ID Verified</th>
+                      <th className="py-2 px-3">Flags</th>
+                      <th className="py-2 px-3">Audited</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {courseIntegrityAudit.units.map((u: any, idx: number) => (
+                      <tr key={u.unitNumber ?? idx}>
+                        <td className="py-2 px-4 font-semibold text-slate-900">
+                          {u.unitLabel || u.title || `Unit ${u.unitNumber ?? idx + 1}`}
+                        </td>
+                        <td className="py-2 px-3">{u.sessionsCount ?? u.totalSessions ?? 0}</td>
+                        <td className="py-2 px-3">{u.idVerifiedCount ?? 0}</td>
+                        <td className="py-2 px-3">{u.flagsCount ?? u.flaggedSessions ?? 0}</td>
+                        <td className="py-2 px-3">{u.clearedFlagsCount ?? u.auditedSessions ?? 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-4 text-xs text-slate-500 text-center">
+                No proctored unit sessions recorded for this course yet.
+              </div>
+            )}
+          </div>
+        )}
 
         {lookupExerciseId && (
           <div className="border border-slate-200 rounded-lg overflow-hidden">

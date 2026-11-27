@@ -42,6 +42,21 @@ const LoginPage = () => {
 
   useEffect(() => {
     if (user) {
+      const roles = [
+        user.globalRole,
+        user.academyRole,
+        user.academyActiveRole,
+        user.academyUser?.role,
+        user.academyUser?.activeRole,
+      ]
+        .filter(Boolean)
+        .map((r) => String(r).toUpperCase());
+
+      if (roles.includes("WABON_REVIEWER") || roles.includes("COMMISSION_AUDITOR")) {
+        navigate("/health/reviewer/overview", { replace: true });
+        return;
+      }
+
       const isInstructor =
         user.globalRole === "ADMIN" ||
         user.academyUser?.role === "INSTRUCTOR" ||

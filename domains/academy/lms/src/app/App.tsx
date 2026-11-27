@@ -11,6 +11,8 @@ import ErrorBoundary from "@/components/shared/ErrorBoundary";
 import ProtectedRoute from "@/components/shared/ProtectedRoute";
 import AdminRoute from "@/components/shared/AdminRoute";
 import InstructorRoute from "@/components/shared/InstructorRoute";
+import ReviewerRoute from "@/components/shared/ReviewerRoute";
+import { ReviewerPortalPage } from "@/features/health-portal/pages/ReviewerPortalPage";
 
 // Pages - Auth
 import LoginPage from "@/features/auth/pages/Login";
@@ -199,6 +201,9 @@ const AppInner = () => {
         {/* Admin Routes */}
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/programs" element={<AdminDashboard />} />
+          <Route path="/admin/facilities" element={<AdminDashboard />} />
+          <Route path="/admin/reviewers" element={<AdminDashboard />} />
           <Route path="/admin/applications" element={<AdminDashboard />} />
           <Route path="/admin/courses" element={<AdminDashboard />} />
           <Route path="/admin/faculty" element={<AdminDashboard />} />
@@ -211,6 +216,31 @@ const AppInner = () => {
           <Route path="/admin/transactions" element={<AdminDashboard />} />
           <Route path="/admin/announcements" element={<AdminDashboard />} />
           <Route path="/admin/chat" element={<AdminChat />} />
+          <Route path="/health/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/health/admin/programs" element={<AdminDashboard />} />
+          <Route path="/health/admin/facilities" element={<AdminDashboard />} />
+          <Route path="/health/admin/reviewers" element={<AdminDashboard />} />
+          <Route path="/health/admin/compliance" element={<AdminDashboard />} />
+          <Route path="/health/admin/analytics" element={<AdminDashboard />} />
+        </Route>
+
+        {/* WABON Reviewer Portal (Read-Only) */}
+        <Route element={<ReviewerRoute />}>
+          <Route path="/health/reviewer" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/overview" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/program-profile" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/curriculum" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/units/:moduleId" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/cohorts" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/seat-time" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/integrity" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/skills" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/clinical" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/faculty" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/facilities" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/crosswalk" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/evidence-locker" element={<ReviewerPortalPage />} />
+          <Route path="/health/reviewer/requests" element={<ReviewerPortalPage />} />
         </Route>
       </Route>
 

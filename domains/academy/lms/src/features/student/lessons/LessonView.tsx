@@ -2603,7 +2603,7 @@ const LmsLearn = () => {
             className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
             aria-label="Return to dashboard"
             onClick={() =>
-              navigate(isAuditor ? "/instructor/audit" : "/dashboard")
+              navigate(isAuditor ? "/health/reviewer/curriculum" : "/dashboard")
             }
           >
             <ArrowLeft size={19} strokeWidth={1.8} />

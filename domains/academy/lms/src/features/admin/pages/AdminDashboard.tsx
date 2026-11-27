@@ -52,6 +52,10 @@ import { AdminUsersTab } from "@/features/admin/components/AdminUsersTab";
 import { AdminContentLibraryTab } from "@/features/admin/components/AdminContentLibraryTab";
 import { AdminComplianceTab } from "@/features/admin/components/AdminComplianceTab";
 import { AdminSupportTab } from "@/features/admin/components/AdminSupportTab";
+import { AdminHealthOverviewTab } from "@/features/admin/components/AdminHealthOverviewTab";
+import { AdminProgramsApprovalsTab } from "@/features/admin/components/AdminProgramsApprovalsTab";
+import { AdminFacilitiesTab } from "@/features/admin/components/AdminFacilitiesTab";
+import { AdminReviewersTab } from "@/features/admin/components/AdminReviewersTab";
 import type { TeacherApplication, Course } from "@/types/academy";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -123,17 +127,22 @@ const AdminDashboard = () => {
 
   const getActiveTab = () => {
     const path = location.pathname;
+    if (path === "/admin" || path === "/admin/" || path === "/health/admin/dashboard") return "overview";
+    if (path === "/admin/programs" || path === "/health/admin/programs") return "programs";
+    if (path === "/admin/facilities" || path === "/health/admin/facilities") return "facilities";
+    if (path === "/admin/reviewers" || path === "/health/admin/reviewers") return "reviewers";
+    if (path === "/admin/courses") return "courses";
     if (path === "/admin/applications") return "applications";
     if (path === "/admin/faculty") return "faculty";
     if (path === "/admin/enrollments") return "enrollments";
     if (path === "/admin/users") return "users";
     if (path === "/admin/content") return "content";
-    if (path === "/admin/compliance") return "compliance";
+    if (path === "/admin/compliance" || path === "/health/admin/compliance") return "compliance";
     if (path === "/admin/support") return "support";
-    if (path === "/admin/analytics") return "analytics";
+    if (path === "/admin/analytics" || path === "/health/admin/analytics") return "analytics";
     if (path === "/admin/transactions") return "transactions";
     if (path === "/admin/announcements") return "announcements";
-    return "courses";
+    return "overview";
   };
 
   const activeTab = getActiveTab();
@@ -364,8 +373,16 @@ const AdminDashboard = () => {
         <AdminHeader
           onMenuClick={() => setSidebarOpen(true)}
           title={
-            activeTab === "courses"
-              ? "Course Reviews"
+            activeTab === "overview"
+              ? "Admin Dashboard"
+              : activeTab === "programs"
+                ? "Programs & Approvals"
+                : activeTab === "facilities"
+                  ? "Clinical Facilities"
+                  : activeTab === "reviewers"
+                    ? "WABON Reviewer Access"
+                    : activeTab === "courses"
+                      ? "Course Reviews"
               : activeTab === "applications"
                 ? "Teacher Applications"
                 : activeTab === "faculty"
@@ -1165,6 +1182,10 @@ const AdminDashboard = () => {
           )}
           {activeTab === "users" && <AdminUsersTab />}
           {activeTab === "content" && <AdminContentLibraryTab />}
+          {activeTab === "overview" && <AdminHealthOverviewTab />}
+          {activeTab === "programs" && <AdminProgramsApprovalsTab />}
+          {activeTab === "facilities" && <AdminFacilitiesTab />}
+          {activeTab === "reviewers" && <AdminReviewersTab />}
           {activeTab === "compliance" && <AdminComplianceTab />}
           {activeTab === "support" && <AdminSupportTab userMap={userMap} />}
         </main>

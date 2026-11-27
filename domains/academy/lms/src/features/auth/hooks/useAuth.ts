@@ -33,8 +33,13 @@ const resolvePostLoginRoute = (user: any): string => {
   ).toLowerCase();
 
   if (user?.globalRole === "ADMIN") return "/admin";
-  if (activeRole === "commission_auditor" || baseRole === "commission_auditor") {
-    return "/instructor/audit";
+  if (
+    activeRole === "wabon_reviewer" ||
+    baseRole === "wabon_reviewer" ||
+    activeRole === "commission_auditor" ||
+    baseRole === "commission_auditor"
+  ) {
+    return "/health/reviewer/overview";
   }
   if (activeRole === "instructor") return "/instructor";
   return "/dashboard";
@@ -399,7 +404,10 @@ export const usePortalMode = () => {
     user?.roleStatus?.instructor?.toUpperCase() === "ACTIVE";
 
   const isAuditor =
-    baseRole === "COMMISSION_AUDITOR" || activeRole === "COMMISSION_AUDITOR";
+    baseRole === "COMMISSION_AUDITOR" ||
+    activeRole === "COMMISSION_AUDITOR" ||
+    baseRole === "WABON_REVIEWER" ||
+    activeRole === "WABON_REVIEWER";
 
   const isInstructorView = isInstructorRoute && hasInstructorAccess;
   const canManageStaffActions = isInstructorView && !isAuditor;

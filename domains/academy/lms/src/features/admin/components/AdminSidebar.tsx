@@ -14,6 +14,9 @@ import {
   FileText,
   ShieldCheck,
   LifeBuoy,
+  Building2,
+  ClipboardCheck,
+  UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import logoLms from "@/assets/Aliko Academy LMS Icon.png";
@@ -40,6 +43,12 @@ const sections: { title: string; items: NavItem[] }[] = [
   {
     title: "ACADEMY",
     items: [
+      {
+        label: "Programs & Approvals",
+        href: "/admin/programs",
+        icon: <ClipboardCheck className="w-5 h-5" />,
+        badge: "NEW",
+      },
       {
         label: "Course Reviews",
         href: "/admin/courses",
@@ -71,6 +80,12 @@ const sections: { title: string; items: NavItem[] }[] = [
         icon: <FileText className="w-5 h-5" />,
       },
       {
+        label: "Clinical Facilities",
+        href: "/admin/facilities",
+        icon: <Building2 className="w-5 h-5" />,
+        badge: "NEW",
+      },
+      {
         label: "Announcements",
         href: "/admin/announcements",
         icon: <Megaphone className="w-5 h-5" />,
@@ -89,6 +104,12 @@ const sections: { title: string; items: NavItem[] }[] = [
         label: "Compliance & Audits",
         href: "/admin/compliance",
         icon: <ShieldCheck className="w-5 h-5" />,
+      },
+      {
+        label: "WABON Reviewer Access",
+        href: "/admin/reviewers",
+        icon: <UserCog className="w-5 h-5" />,
+        badge: "NEW",
       },
       {
         label: "Support Tickets",

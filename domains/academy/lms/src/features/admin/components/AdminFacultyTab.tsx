@@ -3,6 +3,7 @@ import {
   useAdminInstructors,
   useApproveInstructorCredentials,
 } from "@/hooks/useAcademy";
+import { useVerifyDohCredential } from "@/features/health-portal/hooks/useHealthPortal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ interface AdminFacultyTabProps {
 export const AdminFacultyTab: React.FC<AdminFacultyTabProps> = ({ userMap }) => {
   const { data: instructorsRaw, isLoading } = useAdminInstructors();
   const approveMutation = useApproveInstructorCredentials();
+  const verifyDohMutation = useVerifyDohCredential();
   const [searchQuery, setSearchQuery] = useState("");
   const [approvingId, setApprovingId] = useState<string | null>(null);
 
@@ -73,7 +75,7 @@ export const AdminFacultyTab: React.FC<AdminFacultyTabProps> = ({ userMap }) => 
             Qualified Faculty Roster &amp; Credentials
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Review registered RN credentials and issue Director of Nursing faculty approval.
+            Review registered RN credentials, verify WA DOH license, and issue Program Director (RN) approval.
           </p>
         </div>
 
@@ -177,25 +179,44 @@ export const AdminFacultyTab: React.FC<AdminFacultyTabProps> = ({ userMap }) => 
                         </Badge>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {!approved ? (
-                          <Button
-                            size="sm"
-                            disabled={!uid || approveMutation.isPending}
-                            onClick={() => handleApprove(uid)}
-                            className="h-8 text-xs font-medium bg-primary hover:bg-[#084B78] text-white"
-                          >
-                            {approvingId === uid ? (
-                              <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
-                            ) : (
-                              <ShieldCheck className="w-3.5 h-3.5 mr-1" />
-                            )}
-                            Approve Credentials
-                          </Button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Verified
-                          </span>
-                        )}
+                        <div className="inline-flex items-center gap-2 justify-end">
+                          {!inst.dohVerifiedAt && uid && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={verifyDohMutation.isPending}
+                              onClick={() =>
+                                verifyDohMutation.mutate({
+                                  instructorUserId: uid,
+                                  roleTitle: "Instructor (RN)",
+                                  approve: true,
+                                })
+                              }
+                              className="h-8 text-xs font-medium"
+                            >
+                              Verify &amp; Approve (DOH)
+                            </Button>
+                          )}
+                          {!approved ? (
+                            <Button
+                              size="sm"
+                              disabled={!uid || approveMutation.isPending}
+                              onClick={() => handleApprove(uid)}
+                              className="h-8 text-xs font-medium bg-primary hover:bg-[#084B78] text-white"
+                            >
+                              {approvingId === uid ? (
+                                <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                              ) : (
+                                <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                              )}
+                              Approve Credentials
+                            </Button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
