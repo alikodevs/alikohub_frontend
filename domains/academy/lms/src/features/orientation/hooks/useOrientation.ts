@@ -44,6 +44,15 @@ export const useCompleteOrientationMutation = () => {
       queryClient.invalidateQueries({
         queryKey: ["student-dashboard"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-report"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["health-dashboard"],
+      });
     },
     onError: (err: any) => {
       const msg =
@@ -93,6 +102,18 @@ export const useUpdateOrientationItemMutation = () => {
       });
       queryClient.invalidateQueries({
         queryKey: ["health-dashboard"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course-report"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["enrollments"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["student-dashboard"],
       });
     },
     onError: (err: any) => {

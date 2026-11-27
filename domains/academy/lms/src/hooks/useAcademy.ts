@@ -269,6 +269,8 @@ export const useMarkLessonComplete = () => {
       queryClient.invalidateQueries({ queryKey: ["student-analytics"] });
       queryClient.invalidateQueries({ queryKey: ["student-dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["course-report"] });
+      queryClient.invalidateQueries({ queryKey: ["orientation-status"] });
+      queryClient.invalidateQueries({ queryKey: ["health-dashboard"] });
       queryClient.invalidateQueries({
         queryKey: ["lesson-complete", variables.courseId, variables.lessonId],
       });

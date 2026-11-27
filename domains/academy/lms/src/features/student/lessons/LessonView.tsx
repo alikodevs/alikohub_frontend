@@ -553,12 +553,16 @@ const LmsLearn = () => {
     };
   }, [course?.id, orderedModules.length]);
 
-  // Hydrate completed contents from course report
+  // Hydrate completed contents & lessons from course report
   useEffect(() => {
     if (!reportData || !Array.isArray(reportData)) return;
     const cSet = new Set<string>();
+    const lSet = new Set<string>();
     reportData.forEach((m: any) => {
       m.lessons?.forEach((l: any) => {
+        if (l.status === "COMPLETED" && (l.lessonId ?? l.id) != null) {
+          lSet.add(String(l.lessonId ?? l.id));
+        }
         l.contents?.forEach((c: any) => {
           if (c.status === "COMPLETED") {
             cSet.add(String(c.contentId || c.id));
@@ -571,22 +575,49 @@ const LmsLearn = () => {
       cSet.forEach((cId) => next.add(cId));
       return next;
     });
+    if (lSet.size > 0) {
+      setCompletedLessons((prev) => {
+        const next = new Set(prev);
+        lSet.forEach((lId) => next.add(lId));
+        return next;
+      });
+    }
   }, [reportData]);
 
-  // Auto-select first accessible item
+  // Auto-select first accessible lesson/item only on initial load
   useEffect(() => {
-    if (course && allItems.length > 0 && !activeItemId) {
-      const firstItem = allItems[0];
-      setActiveItemId(firstItem.id);
-      setActiveLessonId(firstItem.lessonId);
-      setActiveItemType(
-        firstItem.itemType as "video" | "reading" | "quiz" | "pdf",
-      );
-      if (orderedModules[0]) {
-        setActiveModuleId(orderedModules[0].id);
+    if (course && !activeLessonId && !activeItemId) {
+      if (flatLessons.length > 0) {
+        const firstLesson = flatLessons[0];
+        const firstLessonItems = allItems.filter(
+          (i) => String(i.lessonId) === String(firstLesson.id),
+        );
+        setActiveLessonId(firstLesson.id);
+        if (firstLessonItems.length > 0) {
+          setActiveItemId(firstLessonItems[0].id);
+          setActiveItemType(
+            firstLessonItems[0].itemType as "video" | "reading" | "quiz" | "pdf",
+          );
+        } else {
+          setActiveItemId(null);
+          setActiveItemType("reading");
+        }
+        if (orderedModules[0]) {
+          setActiveModuleId(orderedModules[0].id);
+        }
+      } else if (allItems.length > 0) {
+        const firstItem = allItems[0];
+        setActiveItemId(firstItem.id);
+        setActiveLessonId(firstItem.lessonId);
+        setActiveItemType(
+          firstItem.itemType as "video" | "reading" | "quiz" | "pdf",
+        );
+        if (orderedModules[0]) {
+          setActiveModuleId(orderedModules[0].id);
+        }
       }
     }
-  }, [course, activeItemId, allItems, orderedModules]);
+  }, [course, activeLessonId, activeItemId, flatLessons, allItems, orderedModules]);
 
   // Keep activeModuleId synchronized with activeLesson
   useEffect(() => {
@@ -963,21 +994,30 @@ const LmsLearn = () => {
   const isLessonUnlocked = useCallback(
     (targetLessonId: number | string) => {
       if (isPrivilegedReviewer) return true;
-      if (isUnitOneGateBlocked) {
-        const modIdx = orderedModules.findIndex((m) =>
-          m.lessons?.some((l) => String(l.id) === String(targetLessonId)),
-        );
-        const mod = modIdx >= 0 ? orderedModules[modIdx] : null;
-        if (mod && isModuleUnitOneOrHigher(mod, modIdx)) {
-          return false;
-        }
+      const modIdx = orderedModules.findIndex((m) =>
+        m.lessons?.some((l) => String(l.id) === String(targetLessonId)),
+      );
+      const targetMod = modIdx >= 0 ? orderedModules[modIdx] : null;
+      const isTargetModuleZero =
+        Boolean((targetMod as any)?.isOrientationModule) ||
+        (targetMod as any)?.unitNumber === 0 ||
+        /^module\s*0\b/i.test(targetMod?.title || "");
+
+      // Do not lock lessons inside Orientation Module 0 if an earlier Module 0 lesson is incomplete
+      if (isTargetModuleZero) return true;
+
+      if (isUnitOneGateBlocked && targetMod && isModuleUnitOneOrHigher(targetMod, modIdx)) {
+        return false;
       }
+
       const targetIndex = flatLessons.findIndex(
         (l) => String(l.id) === String(targetLessonId),
       );
       if (targetIndex <= 0) return true;
       for (let i = 0; i < targetIndex; i++) {
-        if (!checkLessonCompleted(flatLessons[i].id)) {
+        const prevLesson = flatLessons[i] as any;
+        if (prevLesson?.isOrientationLesson) continue;
+        if (!checkLessonCompleted(prevLesson.id)) {
           return false;
         }
       }
@@ -2134,6 +2174,63 @@ const LmsLearn = () => {
       );
     }
 
+    // ── Empty lesson fallback (e.g. Orientation / live session without uploaded items) ──
+    if (!activeItem && activeItemType !== "discussion") {
+      if (!activeLesson) return null;
+      const isDone = checkLessonCompleted(activeLesson.id);
+      return (
+        <div className="space-y-6 pb-20">
+          {renderHeroObjectiveBox(activeLesson.title, (activeLesson as any)?.description)}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 shadow-xs space-y-4">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {(activeLesson as any)?.description ||
+                "No video or reading attachments have been added to this lesson yet."}
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              {isDone ? (
+                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Lesson completed</span>
+                </div>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Review this step and mark it complete when finished.
+                </span>
+              )}
+              {!isDone && (
+                <Button
+                  size="sm"
+                  disabled={markCompleteMutation.isPending}
+                  onClick={() => {
+                    markCompleteMutation.mutate(
+                      { courseId: course.id, lessonId: activeLesson.id },
+                      {
+                        onSuccess: () => {
+                          setCompletedLessons((prev) =>
+                            new Set(prev).add(String(activeLesson.id)),
+                          );
+                          toast.success("Lesson marked as complete!");
+                        },
+                        onError: (err: any) => {
+                          toast.error(
+                            err?.response?.data?.message ||
+                              "Failed to mark lesson complete.",
+                          );
+                        },
+                      },
+                    );
+                  }}
+                  className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs"
+                >
+                  <Check className="w-3.5 h-3.5" /> Mark as Completed
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     // ── Video ─────────────────────────────────────────────────────────────
     if (activeItemType === "video") {
       return (
@@ -2809,11 +2906,14 @@ const LmsLearn = () => {
                             }
                             setActiveLessonId(lesson.id);
                             const items = allItems.filter(
-                              (i) => i.lessonId === lesson.id,
+                              (i) => String(i.lessonId) === String(lesson.id),
                             );
                             if (items.length > 0) {
                               setActiveItemId(items[0].id);
                               setActiveItemType(items[0].itemType);
+                            } else {
+                              setActiveItemId(null);
+                              setActiveItemType("reading");
                             }
                           }}
                           disabled={!isUnlocked}
