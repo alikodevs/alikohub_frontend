@@ -24,12 +24,16 @@ interface SettingsTabProps {
   course?: Course;
   onSubmitForApproval: () => void;
   isSubmitting: boolean;
+  onUnpublish?: () => void;
+  isUpdatingStatus?: boolean;
 }
 
 export const SettingsTab = ({
   course,
   onSubmitForApproval,
   isSubmitting,
+  onUnpublish,
+  isUpdatingStatus = false,
 }: SettingsTabProps) => {
   const navigate = useNavigate();
   const isHealth = isHealthCourse(course);
@@ -204,6 +208,29 @@ export const SettingsTab = ({
         </h2>
 
         <div className="space-y-6">
+          {course?.status === "PUBLISHED" && onUnpublish && (
+            <div className="flex items-center justify-between gap-6 p-5 bg-amber-50/70 rounded-xl border border-amber-200">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-amber-900">
+                  Unpublish Course
+                </p>
+                <p className="text-xs text-amber-700">
+                  Move this course back to Draft so it is hidden from the
+                  public catalog until re-approved.
+                </p>
+              </div>
+
+              <Button
+                variant="outline"
+                disabled={isUpdatingStatus}
+                onClick={onUnpublish}
+                className="font-medium rounded-lg h-10 px-6 shrink-0 border-amber-300 bg-white text-amber-800 hover:bg-amber-100"
+              >
+                {isUpdatingStatus ? "Unpublishing..." : "Unpublish"}
+              </Button>
+            </div>
+          )}
+
           {/* Delete */}
           <div className="flex items-center justify-between gap-6 p-5 bg-red-50/60 rounded-xl border border-red-100">
             <div className="space-y-1">

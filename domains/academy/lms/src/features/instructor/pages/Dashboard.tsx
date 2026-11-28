@@ -25,6 +25,7 @@ import {
   isHealthCourse,
 } from "@/hooks/useAcademy";
 import { Link } from "react-router-dom";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 const InstructorDashboard = () => {
   const {
@@ -235,7 +236,7 @@ const InstructorDashboard = () => {
                       <div className="w-32 h-20 rounded-lg bg-slate-100 overflow-hidden shrink-0">
                         {course.thumbnail ? (
                           <img
-                            src={course.thumbnail}
+                            src={normalizeStorageUrl(course.thumbnail)}
                             alt={course.title}
                             className="w-full h-full object-cover"
                           />

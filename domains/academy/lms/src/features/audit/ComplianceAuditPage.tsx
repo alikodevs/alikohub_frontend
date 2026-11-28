@@ -90,16 +90,16 @@ export const ComplianceAuditPage: React.FC = () => {
 
   return (
     <InstructorLayout>
-      <div className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto">
+      <div className="p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-8 max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
-          <div className="space-y-1">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+          <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div>
-                <h1 className="text-2xl font-heading font-semibold tracking-tight text-slate-900">
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-heading font-semibold tracking-tight text-slate-900">
                   Regulatory Compliance Dossier
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -109,22 +109,22 @@ export const ComplianceAuditPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
             <Button
               onClick={() => exportCsvMutation.mutate(cohortId)}
               disabled={exportCsvMutation.isPending}
               variant="outline"
-              className="bg-white border-slate-200 text-xs font-semibold h-10 rounded-xl"
+              className="bg-white border-slate-200 text-xs font-semibold h-10 rounded-xl flex-1 sm:flex-initial"
             >
-              <Download className="w-4 h-4 mr-1.5" /> Export Gradebook CSV
+              <Download className="w-4 h-4 mr-1.5 shrink-0" /> Export Gradebook CSV
             </Button>
 
             <Button
               onClick={handleDownloadDossierJson}
               disabled={!dossier}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold h-10 rounded-xl shadow-xs"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold h-10 rounded-xl shadow-xs flex-1 sm:flex-initial"
             >
-              <Download className="w-4 h-4 mr-1.5" /> Download Full Dossier JSON
+              <Download className="w-4 h-4 mr-1.5 shrink-0" /> Download Full Dossier JSON
             </Button>
           </div>
         </div>
@@ -148,7 +148,7 @@ export const ComplianceAuditPage: React.FC = () => {
         </div>
 
         {/* Cohort Selector */}
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="w-full sm:w-72">
             <label className="text-xs font-medium text-slate-600 block mb-1">
               Select Audit Cohort
@@ -175,7 +175,7 @@ export const ComplianceAuditPage: React.FC = () => {
             </Select>
           </div>
 
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-4 text-xs w-full sm:w-auto">
             <div>
               <span className="text-slate-400 block text-[10px] uppercase font-semibold">Generated Timestamp</span>
               <span className="font-mono font-medium text-slate-700">
@@ -375,14 +375,14 @@ export const ComplianceAuditPage: React.FC = () => {
             {/* CURRICULUM TAB */}
             {activeTab === "CURRICULUM" && (
               <div className="space-y-4">
-                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
+                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-medium text-slate-900">Master Crosswalk Units &amp; Lessons</h3>
                     <p className="text-xs text-slate-500">
                       Total Modules: {dossier.curriculumCrosswalk?.totalModules ?? 0} • Total Lessons: {dossier.curriculumCrosswalk?.totalLessons ?? 0}
                     </p>
                   </div>
-                  <Badge variant="outline" className="bg-[#EAF3F9] text-primary border-[#E2E8F0] text-xs font-medium">
+                  <Badge variant="outline" className="bg-[#EAF3F9] text-primary border-[#E2E8F0] text-xs font-medium self-start sm:self-auto shrink-0">
                     Certified Curriculum Syllabus
                   </Badge>
                 </div>
@@ -422,7 +422,7 @@ export const ComplianceAuditPage: React.FC = () => {
             {/* SKILLS LAB TAB */}
             {activeTab === "SKILLS" && (
               <div className="space-y-4">
-                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
+                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
                       Core Skills Curriculum ({dossier.skillsLabCurriculum?.totalCoreSkills ?? dossier.skillsLabCurriculum?.skillsChecklist?.length ?? 0} Skills)
@@ -431,21 +431,21 @@ export const ComplianceAuditPage: React.FC = () => {
                       Evaluated on Satisfactory / Unsatisfactory in-person RN observation.
                     </p>
                   </div>
-                  <Badge className="bg-emerald-600 text-white text-xs">
+                  <Badge className="bg-emerald-600 text-white text-xs self-start sm:self-auto shrink-0">
                     {dossier.skillsLabCurriculum?.totalCoreSkills ?? dossier.skillsLabCurriculum?.skillsChecklist?.length ?? 0} Registered Skills
                   </Badge>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {dossier.skillsLabCurriculum?.skillsChecklist?.map((s: any, idx: number) => (
-                    <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-200">
+                    <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-200 shrink-0">
                           {s.skillNumber}
                         </span>
-                        <span className="font-bold text-slate-900">{s.name}</span>
+                        <span className="font-bold text-slate-900 break-words">{s.name}</span>
                       </div>
-                      <Badge variant="outline" className="text-[10px] text-slate-500">
+                      <Badge variant="outline" className="text-[10px] text-slate-500 shrink-0">
                         {s.category}
                       </Badge>
                     </div>
@@ -457,7 +457,7 @@ export const ComplianceAuditPage: React.FC = () => {
             {/* FACULTY ROSTER TAB */}
             {activeTab === "FACULTY" && (
               <div className="space-y-4">
-                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
+                <div className="p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-medium text-slate-900">
                       Approved Faculty Roster &amp; RN Licenses
@@ -466,12 +466,13 @@ export const ComplianceAuditPage: React.FC = () => {
                       Registered instructor credentials from backend verification records.
                     </p>
                   </div>
-                  <Badge variant="outline" className="bg-[#EAF3F9] text-primary border-[#E2E8F0] text-xs font-medium">
+                  <Badge variant="outline" className="bg-[#EAF3F9] text-primary border-[#E2E8F0] text-xs font-medium self-start sm:self-auto shrink-0">
                     {dossier.facultyRoster?.length || 0} Registered Faculty
                   </Badge>
                 </div>
 
-                <Table className="bg-white border border-slate-200 rounded-2xl">
+                <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+                <Table className="min-w-[640px]">
                   <TableHeader className="bg-slate-50">
                     <TableRow>
                       <TableHead className="text-xs font-medium">Faculty User ID</TableHead>
@@ -505,6 +506,7 @@ export const ComplianceAuditPage: React.FC = () => {
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               </div>
             )}
 

@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { sanitizeNumericString } from "@/components/ui/numeric-input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Course } from "@/types/academy";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 interface BasicInfoTabProps {
   formData: {
@@ -158,7 +159,7 @@ export const BasicInfoTab = ({
           >
             {course?.thumbnail && !formData.thumbnail ? (
               <img
-                src={course.thumbnail}
+                src={normalizeStorageUrl(course.thumbnail)}
                 className="w-full h-full object-cover"
                 alt="Course thumbnail"
               />

@@ -20,6 +20,7 @@ import {
 import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { academyService } from "@/services/academyService";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 import { toast } from "sonner";
 import { DeleteConfirmationModal } from "@/features/instructor/components/DeleteConfirmationModal";
 import { CreateCohortModal } from "@/features/instructor/courses/components/CreateCohortModal";
@@ -415,7 +416,7 @@ const InstructorCourses = () => {
                           <div className="w-12 h-8 rounded-md bg-slate-100 overflow-hidden shrink-0">
                             {course.thumbnail && (
                               <img
-                                src={course.thumbnail}
+                                src={normalizeStorageUrl(course.thumbnail)}
                                 className="w-full h-full object-cover"
                               />
                             )}

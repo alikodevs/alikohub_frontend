@@ -4,6 +4,7 @@ import { useHealthAdminContentLibrary } from "@/features/health-portal/hooks/use
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { FileText, Search, Clock, ExternalLink, ShieldCheck } from "lucide-react";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 export const AdminContentLibraryTab: React.FC = () => {
   const { data: contentRaw, isLoading } = useAdminContentLibrary();
@@ -177,7 +178,7 @@ export const AdminContentLibraryTab: React.FC = () => {
                     <td className="px-6 py-4 text-right">
                       {item.url ? (
                         <a
-                          href={item.url}
+                          href={resolveMediaUrl(item.url, { withAuth: true })}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"

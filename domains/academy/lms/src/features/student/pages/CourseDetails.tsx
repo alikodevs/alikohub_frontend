@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { useState } from "react";
 import { useCourseSEO } from "@/hooks/useCourseSEO";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 import {
   Dialog,
   DialogContent,
@@ -53,13 +54,15 @@ const CourseDetails = () => {
     user?.academyRole === "COMMISSION_AUDITOR" ||
     user?.academyActiveRole === "COMMISSION_AUDITOR";
 
+  const resolvedThumbnail = normalizeStorageUrl(course?.thumbnail);
+
   useCourseSEO({
     title: course?.title || "Course Details",
     description:
       course?.shortDescription ||
       course?.description ||
       "Explore this course on AlikoHub Academy.",
-    image: course?.thumbnail,
+    image: resolvedThumbnail || undefined,
     price: course?.price ?? undefined,
     currency: course?.currency || "ETB",
     category: course?.category,
@@ -323,9 +326,9 @@ const CourseDetails = () => {
             <div className="lg:w-96 shrink-0 lg:transform lg:translate-y-8 z-20">
               <div className="rounded-3xl bg-white p-8 shadow-xl space-y-6 border border-slate-100">
                 <div className="aspect-video rounded-xl overflow-hidden border border-slate-100 relative bg-slate-900 group">
-                  {course.thumbnail ? (
+                  {resolvedThumbnail ? (
                     <img
-                      src={course.thumbnail}
+                      src={resolvedThumbnail}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (

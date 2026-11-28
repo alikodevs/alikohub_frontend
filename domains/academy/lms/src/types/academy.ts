@@ -4,7 +4,24 @@ export type CourseStatus =
   | "PUBLISHED"
   | "REJECTED"
   | "PENDING_APPROVAL";
-export type LessonType = "VIDEO" | "TEXT" | "QUIZ";
+export type LessonType =
+  | "VIDEO"
+  | "WEBINAR"
+  | "ASSIGNMENT"
+  | "QUIZ"
+  | "TEXT"
+  | "READING"
+  | "DISCUSSION"
+  | "SKILLS"
+  | "CLINICAL"
+  | "LIVE"
+  | "CHECKLIST"
+  | "SIGNATURE";
+export type CurriculumTrack =
+  | "THEORY_ASYNC"
+  | "THEORY_SYNC"
+  | "SKILLS_LAB_IN_PERSON"
+  | "CLINICAL_IN_PERSON";
 export type ContentType = "VIDEO" | "PDF" | "TEXT" | "QUIZ" | "ASSIGNMENT";
 export type Difficulty = "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
 export type CourseDomain = "GENERAL" | "HEALTH";
@@ -59,7 +76,9 @@ export interface Module {
   description?: string;
   order?: number;
   lessons?: Lesson[];
-  unitNumber?: number;
+  unitNumber?: number | null;
+  isOrientationModule?: boolean;
+  track?: CurriculumTrack;
   targetTheoryHours?: number;
   targetLabHours?: number;
   createdAt: string;
@@ -77,15 +96,20 @@ export interface Lesson {
   moduleId: string;
   title: string;
   slug: string;
-  type: LessonType;
+  type: LessonType | string;
   order: number;
   duration?: number;
   isFreePreview: boolean;
   contents?: Content[];
   exercises?: Exercise[];
+  estimatedHours?: number;
   hourType?: string;
+  isCreditHour?: boolean;
+  isOrientationLesson?: boolean;
+  isWeekOneAttendanceGate?: boolean;
   countsTowardSeatTime?: boolean;
-  mappedCompetency?: string;
+  mappedCompetency?: string | null;
+  crosswalkRow?: number | null;
   createdAt: string;
   updatedAt: string;
 }

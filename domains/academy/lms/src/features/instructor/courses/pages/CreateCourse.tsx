@@ -233,6 +233,7 @@ const InstructorCreateCourse = () => {
       outcomes: formData.outcomes,
       prerequisites: formData.prerequisites,
       languages: formData.languages,
+      ...(formData.thumbnail ? { thumbnail: formData.thumbnail } : {}),
     };
 
     createCourseMutation.mutate(payload, {

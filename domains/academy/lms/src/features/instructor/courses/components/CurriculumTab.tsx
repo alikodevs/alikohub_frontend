@@ -41,14 +41,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DiscussionForumView } from "@/features/rubric/components/DiscussionForumView";
 import { LessonReadingsTab } from "./LessonReadingsTab";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { isHealthCourse } from "@/hooks/useAcademy";
+import { sanitizeNumericString } from "@/components/ui/numeric-input";
 
 interface CurriculumTabProps {
   course?: Course;
   selectedItem: any;
   onSetSelectedItem: (item: any) => void;
   onAddModule: () => void;
+  onUpdateModule?: (moduleId: string, data: any) => void;
   onAddLesson: (moduleId: string) => void;
   onUpdateLesson: (lessonId: string, data: any) => void;
+  isUpdatingModule?: boolean;
+  isUpdatingLesson?: boolean;
   onAddContent: (moduleId: string, lessonId: string) => void;
   onAddExercise: (
     moduleId: string,
@@ -64,13 +70,7 @@ interface CurriculumTabProps {
   isRejected: boolean;
 }
 
-const getFullUrl = (url?: string) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  const baseUrl = import.meta.env.VITE_API_URL || "https://api.consultancy.alikohub.com";
-  const cleanUrl = url.startsWith("/") ? url : `/${url}`;
-  return `${baseUrl}${cleanUrl}`;
-};
+const getFullUrl = (url?: string) => resolveMediaUrl(url, { withAuth: true });
 
 const parseOptions = (options: any): string[] => {
   if (Array.isArray(options)) return options;
@@ -93,8 +93,11 @@ export const CurriculumTab = ({
   selectedItem,
   onSetSelectedItem,
   onAddModule,
+  onUpdateModule,
   onAddLesson,
   onUpdateLesson,
+  isUpdatingModule = false,
+  isUpdatingLesson = false,
   onAddContent,
   onAddExercise,
   onEditExercise,
@@ -105,10 +108,81 @@ export const CurriculumTab = ({
   onView,
   isRejected,
 }: CurriculumTabProps) => {
+  const isHealth = isHealthCourse(course);
   const [lessonActiveTab, setLessonActiveTab] = useState<string>("materials");
-  const [editingLesson, setEditingLesson] = useState<Partial<Lesson> | null>(
-    null,
-  );
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
+  const [editingModule, setEditingModule] = useState<{
+    title: string;
+    description: string;
+    unitNumber: string;
+    isOrientationModule: boolean;
+    track: string;
+    targetTheoryHours: string;
+    targetLabHours: string;
+  } | null>(null);
+  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
+  const [editingLesson, setEditingLesson] = useState<{
+    title: string;
+    type: string;
+    estimatedHours: string;
+    hourType: string;
+    isCreditHour: boolean;
+    countsTowardSeatTime: boolean;
+    mappedCompetency: string;
+    crosswalkRow: string;
+  } | null>(null);
+
+  const toggleEditModule = (mod: any) => {
+    const mid = String(mod?.id || "");
+    if (editingModuleId === mid) {
+      setEditingModuleId(null);
+      return;
+    }
+    setEditingModule({
+      title: mod?.title || "",
+      description: mod?.description || "",
+      unitNumber:
+        mod?.unitNumber !== undefined && mod?.unitNumber !== null
+          ? String(mod.unitNumber)
+          : "",
+      isOrientationModule: Boolean(mod?.isOrientationModule),
+      track: mod?.track || "THEORY_ASYNC",
+      targetTheoryHours:
+        mod?.targetTheoryHours !== undefined && mod?.targetTheoryHours !== null
+          ? String(mod.targetTheoryHours)
+          : "0",
+      targetLabHours:
+        mod?.targetLabHours !== undefined && mod?.targetLabHours !== null
+          ? String(mod.targetLabHours)
+          : "0",
+    });
+    setEditingModuleId(mid);
+  };
+
+  const toggleEditLesson = (l: any) => {
+    const lid = String(l?.id || "");
+    if (editingLessonId === lid) {
+      setEditingLessonId(null);
+      return;
+    }
+    setEditingLesson({
+      title: l?.title || "",
+      type: l?.type || "VIDEO",
+      estimatedHours:
+        l?.estimatedHours !== undefined && l?.estimatedHours !== null
+          ? String(l.estimatedHours)
+          : "0",
+      hourType: l?.hourType || "THEORY",
+      isCreditHour: l?.isCreditHour !== false,
+      countsTowardSeatTime: l?.countsTowardSeatTime !== false,
+      mappedCompetency: l?.mappedCompetency || "",
+      crosswalkRow:
+        l?.crosswalkRow !== undefined && l?.crosswalkRow !== null
+          ? String(l.crosswalkRow)
+          : "",
+    });
+    setEditingLessonId(lid);
+  };
 
   const getEmbedUrl = (url: string) => {
     try {
@@ -135,13 +209,71 @@ export const CurriculumTab = ({
       moduleId,
       lessonId: lesson.id,
     });
-    setEditingLesson({ ...lesson });
+    setEditingLessonId(null);
     setLessonActiveTab("materials");
   };
 
+  const handleUpdateModuleSave = () => {
+    if (
+      (selectedItem?.type === "MODULE" ||
+        selectedItem?.type === "MODULE_DISCUSSION") &&
+      editingModule &&
+      editingModule.title.trim() &&
+      onUpdateModule
+    ) {
+      onUpdateModule(String(selectedItem.moduleId), {
+        title: editingModule.title.trim(),
+        description: editingModule.description,
+        ...(isHealth
+          ? {
+              isOrientationModule: editingModule.isOrientationModule,
+              unitNumber:
+                editingModule.unitNumber !== ""
+                  ? Number(editingModule.unitNumber)
+                  : null,
+              track: editingModule.track,
+              targetTheoryHours:
+                editingModule.targetTheoryHours !== ""
+                  ? Number(editingModule.targetTheoryHours)
+                  : 0,
+              targetLabHours:
+                editingModule.targetLabHours !== ""
+                  ? Number(editingModule.targetLabHours)
+                  : 0,
+            }
+          : {}),
+      });
+      setEditingModuleId(null);
+    }
+  };
+
   const handleUpdateLessonSave = () => {
-    if (selectedItem?.type === "LESSON" && editingLesson) {
-      onUpdateLesson(selectedItem.lessonId!, editingLesson);
+    if (
+      selectedItem?.type === "LESSON" &&
+      editingLesson &&
+      editingLesson.title.trim()
+    ) {
+      onUpdateLesson(selectedItem.lessonId!, {
+        title: editingLesson.title.trim(),
+        type: editingLesson.type,
+        ...(isHealth
+          ? {
+              estimatedHours:
+                editingLesson.estimatedHours !== ""
+                  ? Number(editingLesson.estimatedHours)
+                  : 0,
+              hourType: editingLesson.hourType,
+              isCreditHour: editingLesson.isCreditHour,
+              countsTowardSeatTime: editingLesson.countsTowardSeatTime,
+              mappedCompetency: editingLesson.mappedCompetency.trim() || null,
+              crosswalkRow:
+                editingLesson.crosswalkRow !== ""
+                  ? Number(editingLesson.crosswalkRow)
+                  : null,
+            }
+          : {}),
+      });
+      setEditingLessonId(null);
     }
   };
 
@@ -167,17 +299,37 @@ export const CurriculumTab = ({
       return (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500 pb-16">
           {/* Module Banner Card */}
-          <div className="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm transition-all">
+          <div className="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm transition-all space-y-5">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
               <div className="flex flex-col gap-2.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
                     className="w-fit gap-1.5 border-blue-200 bg-blue-50 text-blue-700 font-semibold text-[10px] uppercase tracking-wide rounded-full px-3 py-1"
                   >
                     <Layers className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Course Unit / Module</span>
+                    <span>
+                      {moduleData?.isOrientationModule
+                        ? "Module 0 · Orientation"
+                        : moduleData?.unitNumber !== null &&
+                            moduleData?.unitNumber !== undefined
+                          ? `Unit ${moduleData.unitNumber}`
+                          : "Course Unit / Module"}
+                    </span>
                   </Badge>
+                  {isHealth && moduleData?.isOrientationModule && (
+                    <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                      Orientation Gate
+                    </Badge>
+                  )}
+                  {isHealth && moduleData?.track && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-medium text-slate-600 border-slate-200"
+                    >
+                      {moduleData.track}
+                    </Badge>
+                  )}
                   <span className="text-xs text-slate-400 font-medium">
                     {moduleData?.lessons?.length || 0} Lessons
                   </span>
@@ -193,7 +345,20 @@ export const CurriculumTab = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {onUpdateModule && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => toggleEditModule(moduleData)}
+                    className="h-9 px-3.5 text-xs font-medium text-slate-700 bg-white border-slate-200 rounded-xl gap-1.5"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    {editingModuleId === String(moduleData?.id || "")
+                      ? "Close Edit"
+                      : "Edit Module"}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   onClick={() => onAddLesson(selectedItem.moduleId)}
@@ -211,6 +376,194 @@ export const CurriculumTab = ({
                 </Button>
               </div>
             </div>
+
+            {editingModuleId === String(moduleData?.id || "") &&
+              editingModule &&
+              onUpdateModule && (
+              <div className="pt-5 border-t border-slate-200 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700">
+                      Module Title *
+                    </Label>
+                    <Input
+                      value={editingModule.title}
+                      onChange={(e) =>
+                        setEditingModule((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev,
+                        )
+                      }
+                      className="h-10"
+                    />
+                  </div>
+                  {isHealth && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-slate-700">
+                        Delivery Track
+                      </Label>
+                      <select
+                        value={editingModule.track}
+                        onChange={(e) =>
+                          setEditingModule((prev) =>
+                            prev ? { ...prev, track: e.target.value } : prev,
+                          )
+                        }
+                        className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-xs font-medium focus:ring-2 focus:ring-primary outline-none"
+                      >
+                        <option value="THEORY_ASYNC">Theory (Online Async)</option>
+                        <option value="THEORY_SYNC">Theory (Live Sync)</option>
+                        <option value="SKILLS_LAB_IN_PERSON">Skills Lab (In Person)</option>
+                        <option value="CLINICAL_IN_PERSON">Clinical Training (In Person)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-slate-700">
+                    Description
+                  </Label>
+                  <Textarea
+                    value={editingModule.description}
+                    onChange={(e) =>
+                      setEditingModule((prev) =>
+                        prev ? { ...prev, description: e.target.value } : prev,
+                      )
+                    }
+                    className="min-h-[76px] resize-none"
+                  />
+                </div>
+
+                {isHealth && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={editingModule.isOrientationModule}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditingModule((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  isOrientationModule: checked,
+                                  unitNumber:
+                                    checked && !prev.unitNumber
+                                      ? "0"
+                                      : prev.unitNumber,
+                                }
+                              : prev,
+                          );
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                      />
+                      <span>
+                        <span className="block text-xs font-semibold text-slate-800">
+                          This is the Orientation Module (Module 0)
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          Counts as the mandatory Orientation module for WABON
+                          publish checks regardless of module title.
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Unit # (1–9 for Units; 0 Orientation)
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          value={editingModule.unitNumber}
+                          onChange={(e) => {
+                            const val = sanitizeNumericString(
+                              e.target.value,
+                              false,
+                            );
+                            if (val !== null) {
+                              setEditingModule((prev) =>
+                                prev ? { ...prev, unitNumber: val } : prev,
+                              );
+                            }
+                          }}
+                          placeholder="1"
+                          className="h-9 bg-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Target Theory Hours
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={editingModule.targetTheoryHours}
+                          onChange={(e) => {
+                            const val = sanitizeNumericString(
+                              e.target.value,
+                              true,
+                            );
+                            if (val !== null) {
+                              setEditingModule((prev) =>
+                                prev
+                                  ? { ...prev, targetTheoryHours: val }
+                                  : prev,
+                              );
+                            }
+                          }}
+                          className="h-9 bg-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Target Lab Hours
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={editingModule.targetLabHours}
+                          onChange={(e) => {
+                            const val = sanitizeNumericString(
+                              e.target.value,
+                              true,
+                            );
+                            if (val !== null) {
+                              setEditingModule((prev) =>
+                                prev ? { ...prev, targetLabHours: val } : prev,
+                              );
+                            }
+                          }}
+                          className="h-9 bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditingModuleId(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isUpdatingModule || !editingModule.title.trim()}
+                    onClick={handleUpdateModuleSave}
+                    className="bg-primary hover:bg-[#084B78] text-white gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {isUpdatingModule ? "Saving..." : "Save Module"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Module Content Tabs */}
@@ -245,14 +598,9 @@ export const CurriculumTab = ({
                 moduleData.lessons.map((lesson: any, idx: number) => (
                   <div
                     key={lesson.id}
-                    onClick={() => {
-                      onSetSelectedItem({
-                        type: "LESSON",
-                        data: lesson,
-                        moduleId: selectedItem.moduleId,
-                        lessonId: lesson.id,
-                      });
-                    }}
+                    onClick={() =>
+                      handleLessonSelect(lesson, selectedItem.moduleId)
+                    }
                     className="p-4 rounded-2xl border border-slate-200 bg-white flex items-center justify-between hover:border-blue-300 hover:shadow-xs transition-all cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5">
@@ -294,10 +642,10 @@ export const CurriculumTab = ({
       const lesson = data;
       return (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500">
-          <div className="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm transition-all mb-8">
-            <div className="flex items-start justify-between">
+          <div className="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm transition-all mb-8 space-y-5">
+            <div className="flex items-start justify-between gap-4">
               <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
                     className="w-fit gap-1.5 border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 font-medium text-[10px] uppercase tracking-wide rounded-full px-3 py-1"
@@ -309,14 +657,26 @@ export const CurriculumTab = ({
                     )}
                     <span>{lesson.type} lesson</span>
                   </Badge>
+                  {isHealth && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-semibold border-slate-200 text-slate-700 bg-slate-50"
+                    >
+                      {lesson.isCreditHour === false
+                        ? "Non-Credit (0h)"
+                        : `${lesson.estimatedHours ?? 0}h · ${lesson.hourType || "THEORY"}`}
+                    </Badge>
+                  )}
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 text-[10px] font-medium uppercase tracking-wide">
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Published
+                    Active
                   </div>
                 </div>
 
                 <h3 className="text-2xl font-semibold text-slate-900 font-heading leading-tight tracking-tight">
-                  {editingLesson?.title || lesson.title}
+                  {editingLessonId === String(lesson.id) && editingLesson?.title
+                    ? editingLesson.title
+                    : lesson.title}
                 </h3>
 
                 <div className="flex items-center gap-4 text-[13px] text-slate-500">
@@ -332,7 +692,18 @@ export const CurriculumTab = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => toggleEditLesson(lesson)}
+                  className="h-9 px-3.5 text-xs font-medium text-slate-700 bg-white border-slate-200 rounded-lg gap-1.5"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  {editingLessonId === String(lesson.id)
+                    ? "Close Edit"
+                    : "Edit Lesson & Hours"}
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -343,6 +714,188 @@ export const CurriculumTab = ({
                 </Button>
               </div>
             </div>
+
+            {editingLessonId === String(lesson.id) && editingLesson && (
+              <div className="pt-5 border-t border-slate-200 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700">
+                      Lesson Title *
+                    </Label>
+                    <Input
+                      value={editingLesson.title}
+                      onChange={(e) =>
+                        setEditingLesson((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev,
+                        )
+                      }
+                      className="h-10"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700">
+                      Lesson Type
+                    </Label>
+                    <select
+                      value={editingLesson.type}
+                      onChange={(e) =>
+                        setEditingLesson((prev) =>
+                          prev ? { ...prev, type: e.target.value } : prev,
+                        )
+                      }
+                      className="flex h-10 w-full rounded-md border border-input bg-white px-3 py-2 text-xs font-medium focus:ring-2 focus:ring-primary outline-none"
+                    >
+                      <option value="VIDEO">Video Lesson</option>
+                      <option value="WEBINAR">Live Webinar</option>
+                      <option value="QUIZ">Quiz</option>
+                      <option value="ASSIGNMENT">Assignment</option>
+                      {isHealth && (
+                        <>
+                          <option value="TEXT">Text / Mini-Lesson</option>
+                          <option value="READING">Textbook / Reading</option>
+                          <option value="DISCUSSION">Unit Discussion</option>
+                          <option value="SKILLS">Skills Lab</option>
+                          <option value="CLINICAL">Clinical Training</option>
+                          <option value="LIVE">Live Orientation Session</option>
+                          <option value="CHECKLIST">Orientation Checklist</option>
+                          <option value="SIGNATURE">Agreement Signature</option>
+                        </>
+                      )}
+                    </select>
+                  </div>
+                </div>
+
+                {isHealth && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Estimated Hours
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={editingLesson.estimatedHours}
+                          onChange={(e) => {
+                            const val = sanitizeNumericString(
+                              e.target.value,
+                              true,
+                            );
+                            if (val !== null) {
+                              setEditingLesson((prev) =>
+                                prev ? { ...prev, estimatedHours: val } : prev,
+                              );
+                            }
+                          }}
+                          className="h-9 bg-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Counts Toward
+                        </Label>
+                        <select
+                          value={editingLesson.hourType}
+                          onChange={(e) =>
+                            setEditingLesson((prev) =>
+                              prev
+                                ? { ...prev, hourType: e.target.value }
+                                : prev,
+                            )
+                          }
+                          className="flex h-9 w-full rounded-md border border-input bg-white px-3 py-1.5 text-xs font-medium focus:ring-2 focus:ring-primary outline-none"
+                        >
+                          <option value="THEORY">Theory (35h req)</option>
+                          <option value="LAB">Skills Lab (33h req)</option>
+                          <option value="CLINICAL">Clinical (40h req)</option>
+                          <option value="NON_CREDIT">Non-Credit</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-slate-600">
+                          Crosswalk Row #
+                        </Label>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          value={editingLesson.crosswalkRow}
+                          onChange={(e) => {
+                            const val = sanitizeNumericString(
+                              e.target.value,
+                              false,
+                            );
+                            if (val !== null) {
+                              setEditingLesson((prev) =>
+                                prev ? { ...prev, crosswalkRow: val } : prev,
+                              );
+                            }
+                          }}
+                          placeholder="Optional"
+                          className="h-9 bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 pt-1">
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={editingLesson.isCreditHour}
+                          onChange={(e) =>
+                            setEditingLesson((prev) =>
+                              prev
+                                ? { ...prev, isCreditHour: e.target.checked }
+                                : prev,
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                        />
+                        <span>Counts as WABON credit hours</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={editingLesson.countsTowardSeatTime}
+                          onChange={(e) =>
+                            setEditingLesson((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    countsTowardSeatTime: e.target.checked,
+                                  }
+                                : prev,
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                        />
+                        <span>Counts toward online seat time</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditingLessonId(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isUpdatingLesson || !editingLesson.title.trim()}
+                    onClick={handleUpdateLessonSave}
+                    className="bg-primary hover:bg-[#084B78] text-white gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {isUpdatingLesson ? "Saving..." : "Save Lesson"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Lesson Tabs */}

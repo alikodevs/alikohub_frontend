@@ -625,10 +625,54 @@ export const useUpdateCourse = () => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
       toast.success("Course updated successfully!");
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || "Failed to update course");
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to update course",
+      );
+    },
+  });
+};
+
+export const useUpdateCourseStatus = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      courseId,
+      status,
+    }: {
+      courseId: string;
+      status: string;
+    }) => academyService.instructor.updateCourseStatus(courseId, status),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["course", variables.courseId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["instructor-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["pending-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["courses"] });
+      toast.success(
+        variables.status === "DRAFT"
+          ? "Course unpublished and moved to Draft"
+          : `Course status updated to ${variables.status}`,
+      );
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg)
+          ? msg.join(", ")
+          : msg || "Failed to update course status",
+      );
     },
   });
 };
@@ -793,6 +837,8 @@ export const useCreateModule = () => {
       title: string;
       description?: string;
       unitNumber?: number;
+      isOrientationModule?: boolean;
+      track?: string;
       targetTheoryHours?: number;
       targetLabHours?: number;
     }) => academyService.instructor.createModule(data),
@@ -800,7 +846,16 @@ export const useCreateModule = () => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
       toast.success("Module created!");
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to create module",
+      );
     },
   });
 };
@@ -811,17 +866,33 @@ export const useUpdateModule = () => {
     mutationFn: ({
       moduleId,
       data,
-      courseId,
     }: {
       moduleId: string;
-      data: any;
+      data: {
+        title?: string;
+        description?: string;
+        unitNumber?: number | null;
+        isOrientationModule?: boolean;
+        track?: string;
+        targetTheoryHours?: number;
+        targetLabHours?: number;
+      };
       courseId: string;
     }) => academyService.instructor.updateModule(moduleId, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
       toast.success("Module updated!");
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to update module",
+      );
     },
   });
 };
@@ -835,6 +906,9 @@ export const useDeleteModule = () => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
       toast.success("Module deleted!");
     },
   });
@@ -843,16 +917,32 @@ export const useDeleteModule = () => {
 export const useCreateLesson = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { moduleId: string; title: string; type: string }) =>
-      academyService.instructor.createLesson(data),
+    mutationFn: (data: {
+      moduleId: string;
+      title: string;
+      type: string;
+      estimatedHours?: number;
+      hourType?: string;
+      isCreditHour?: boolean;
+      countsTowardSeatTime?: boolean;
+      mappedCompetency?: string;
+      crosswalkRow?: number;
+      isOrientationLesson?: boolean;
+    }) => academyService.instructor.createLesson(data),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["course"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks"],
+      });
       toast.success("Lesson created!");
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || "Failed to create lesson");
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to create lesson",
+      );
     },
   });
 };
@@ -870,10 +960,16 @@ export const useCreateContent = () => {
       queryClient.invalidateQueries({
         queryKey: ["course"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks"],
+      });
       toast.success("Content added successfully!");
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || "Failed to add content");
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to add content",
+      );
     },
   });
 };
@@ -947,6 +1043,9 @@ export const useUpdateExercise = () => {
       queryClient.invalidateQueries({
         queryKey: ["course"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks"],
+      });
       toast.success("Exercise updated successfully!");
     },
     onError: (error: any) => {
@@ -962,6 +1061,9 @@ export const useCreateExercise = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["course"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks"],
       });
       toast.success("Exercise created successfully!");
     },
@@ -980,6 +1082,9 @@ export const useCreateExercisesBulk = () => {
       queryClient.invalidateQueries({
         queryKey: ["course"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks"],
+      });
       toast.success("Exercises created successfully!");
     },
     onError: (error: any) => {
@@ -996,7 +1101,6 @@ export const useUpdateLesson = () => {
     mutationFn: ({
       lessonId,
       data,
-      courseId,
     }: {
       lessonId: string;
       data: any;
@@ -1006,7 +1110,16 @@ export const useUpdateLesson = () => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
+      });
       toast.success("Lesson updated!");
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to update lesson",
+      );
     },
   });
 };
@@ -1019,6 +1132,9 @@ export const useDeleteLesson = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["course", variables.courseId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["course-publish-checks", variables.courseId],
       });
       toast.success("Lesson deleted!");
     },
@@ -1162,7 +1278,15 @@ export const useApproveCourse = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pending-courses"] });
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["course-publish-checks"] });
+      queryClient.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
       toast.success("Course approved successfully!");
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to approve course",
+      );
     },
   });
 };
@@ -1176,6 +1300,12 @@ export const useRejectCourse = () => {
       queryClient.invalidateQueries({ queryKey: ["pending-courses"] });
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
       toast.success("Course rejected");
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to reject course",
+      );
     },
   });
 };

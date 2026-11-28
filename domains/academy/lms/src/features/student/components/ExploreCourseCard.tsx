@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { CourseThumbnail, detectDiscipline } from "@/components/shared/CourseThumbnail";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 export interface ExploreCourse {
   id: string | number;
@@ -80,7 +81,7 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
   const discipline = detectDiscipline(course.category, course.title);
   const badgeConfig = getDisciplineBadge(discipline);
 
-  const rawThumbnail = (course.thumbnail || "").trim();
+  const rawThumbnail = normalizeStorageUrl(course.thumbnail);
   const hasValidThumbnail = Boolean(
     rawThumbnail && !imgError && !rawThumbnail.includes("placeholder")
   );

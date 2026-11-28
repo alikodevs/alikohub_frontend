@@ -48,7 +48,9 @@ import {
   useCourseDetails,
   useCreateCourse,
   useUpdateCourse,
+  useUpdateCourseStatus,
   useCreateModule,
+  useUpdateModule,
   useDeleteModule,
   useCreateLesson,
   useUpdateLesson,
@@ -73,7 +75,9 @@ const InstructorCourseEditor = () => {
 
   const createCourseMutation = useCreateCourse();
   const updateCourseMutation = useUpdateCourse();
+  const updateCourseStatusMutation = useUpdateCourseStatus();
   const createModuleMutation = useCreateModule();
+  const updateModuleMutation = useUpdateModule();
   const deleteModuleMutation = useDeleteModule();
   const createLessonMutation = useCreateLesson();
   const updateLessonMutation = useUpdateLesson();
@@ -136,10 +140,15 @@ const InstructorCourseEditor = () => {
   const [moduleTitle, setModuleTitle] = useState("");
   const [moduleDescription, setModuleDescription] = useState("");
   const [moduleUnitNumber, setModuleUnitNumber] = useState("");
+  const [moduleIsOrientation, setModuleIsOrientation] = useState(false);
+  const [moduleTrack, setModuleTrack] = useState("THEORY_ASYNC");
   const [moduleTheoryHours, setModuleTheoryHours] = useState("");
   const [moduleLabHours, setModuleLabHours] = useState("");
   const [lessonTitle, setLessonTitle] = useState("");
   const [lessonType, setLessonType] = useState("VIDEO");
+  const [lessonEstimatedHours, setLessonEstimatedHours] = useState("");
+  const [lessonHourType, setLessonHourType] = useState("THEORY");
+  const [lessonIsCreditHour, setLessonIsCreditHour] = useState(true);
   const [editingExercise, setEditingExercise] = useState<any>(null);
 
   const isHealth = isHealthCourse(course);
@@ -214,13 +223,14 @@ const InstructorCourseEditor = () => {
   }, [course]);
 
   const handleSaveBasicInfo = async () => {
-    const payload = {
+    const payload: Record<string, any> = {
       title: formData.title.trim(),
       shortDescription: formData.shortDescription.trim(),
       category: formData.category,
       price: formData.price ? Number(formData.price) : 0,
       priceInUsd: formData.priceInUsd ? Number(formData.priceInUsd) : 0,
-      status: "DRAFT",
+      ...(formData.thumbnail ? { thumbnail: formData.thumbnail } : {}),
+      ...(isEdit ? {} : { status: "DRAFT" }),
     };
 
     if (isEdit) {
@@ -251,6 +261,8 @@ const InstructorCourseEditor = () => {
     setModuleTitle("");
     setModuleDescription("");
     setModuleUnitNumber("");
+    setModuleIsOrientation(false);
+    setModuleTrack("THEORY_ASYNC");
     setModuleTheoryHours("");
     setModuleLabHours("");
     setIsModuleModalOpen(true);
@@ -269,6 +281,8 @@ const InstructorCourseEditor = () => {
         ...(isHealth && moduleUnitNumber !== ""
           ? { unitNumber: Number(moduleUnitNumber) }
           : {}),
+        ...(isHealth ? { isOrientationModule: moduleIsOrientation } : {}),
+        ...(isHealth && moduleTrack ? { track: moduleTrack } : {}),
         ...(isHealth && moduleTheoryHours !== ""
           ? { targetTheoryHours: Number(moduleTheoryHours) }
           : {}),
@@ -283,6 +297,8 @@ const InstructorCourseEditor = () => {
           setModuleTitle("");
           setModuleDescription("");
           setModuleUnitNumber("");
+          setModuleIsOrientation(false);
+          setModuleTrack("THEORY_ASYNC");
           setModuleTheoryHours("");
           setModuleLabHours("");
         },
@@ -294,6 +310,9 @@ const InstructorCourseEditor = () => {
     setSelectedModuleId(moduleId);
     setLessonTitle("");
     setLessonType("VIDEO");
+    setLessonEstimatedHours("");
+    setLessonHourType("THEORY");
+    setLessonIsCreditHour(true);
     setIsLessonModalOpen(true);
   };
 
@@ -307,6 +326,11 @@ const InstructorCourseEditor = () => {
         moduleId: selectedModuleId,
         title: lessonTitle,
         type: lessonType,
+        ...(isHealth && lessonEstimatedHours !== ""
+          ? { estimatedHours: Number(lessonEstimatedHours) }
+          : {}),
+        ...(isHealth ? { hourType: lessonHourType } : {}),
+        ...(isHealth ? { isCreditHour: lessonIsCreditHour } : {}),
       },
       {
         onSuccess: () => {
@@ -314,6 +338,9 @@ const InstructorCourseEditor = () => {
           setIsLessonModalOpen(false);
           setLessonTitle("");
           setLessonType("VIDEO");
+          setLessonEstimatedHours("");
+          setLessonHourType("THEORY");
+          setLessonIsCreditHour(true);
         },
       },
     );
@@ -544,6 +571,16 @@ const InstructorCourseEditor = () => {
           selectedItem={selectedCurriculumItem}
           onSetSelectedItem={setSelectedCurriculumItem}
           onAddModule={handleAddModule}
+          onUpdateModule={(mid, data) =>
+            updateModuleMutation.mutate(
+              { moduleId: mid, data, courseId: id! },
+              {
+                onSuccess: () => {
+                  queryClient.invalidateQueries({ queryKey: ["course", id] });
+                },
+              },
+            )
+          }
           onAddLesson={handleAddLesson}
           onUpdateLesson={(lid, data) =>
             updateLessonMutation.mutate(
@@ -555,6 +592,8 @@ const InstructorCourseEditor = () => {
               },
             )
           }
+          isUpdatingModule={updateModuleMutation.isPending}
+          isUpdatingLesson={updateLessonMutation.isPending}
           onAddContent={handleAddContent}
           onAddExercise={handleAddExercise}
           onEditExercise={handleEditExercise}
@@ -582,6 +621,10 @@ const InstructorCourseEditor = () => {
           course={course}
           onSubmitForApproval={handleSubmitForApproval}
           isSubmitting={submitCourseMutation.isPending}
+          onUnpublish={() =>
+            id && updateCourseStatusMutation.mutate({ courseId: id, status: "DRAFT" })
+          }
+          isUpdatingStatus={updateCourseStatusMutation.isPending}
         />
       );
     }
@@ -968,6 +1011,8 @@ const InstructorCourseEditor = () => {
           setModuleTitle("");
           setModuleDescription("");
           setModuleUnitNumber("");
+          setModuleIsOrientation(false);
+          setModuleTrack("THEORY_ASYNC");
           setModuleTheoryHours("");
           setModuleLabHours("");
         }}
@@ -979,9 +1024,13 @@ const InstructorCourseEditor = () => {
         isCreating={createModuleMutation.isPending}
         isHealth={isHealth}
         unitNumber={moduleUnitNumber}
+        isOrientationModule={moduleIsOrientation}
+        track={moduleTrack}
         targetTheoryHours={moduleTheoryHours}
         targetLabHours={moduleLabHours}
         onUnitNumberChange={setModuleUnitNumber}
+        onIsOrientationModuleChange={setModuleIsOrientation}
+        onTrackChange={setModuleTrack}
         onTargetTheoryHoursChange={setModuleTheoryHours}
         onTargetLabHoursChange={setModuleLabHours}
       />
@@ -992,6 +1041,9 @@ const InstructorCourseEditor = () => {
           setIsLessonModalOpen(false);
           setLessonTitle("");
           setLessonType("VIDEO");
+          setLessonEstimatedHours("");
+          setLessonHourType("THEORY");
+          setLessonIsCreditHour(true);
         }}
         onCreate={handleCreateLesson}
         title={lessonTitle}
@@ -999,6 +1051,13 @@ const InstructorCourseEditor = () => {
         onTitleChange={setLessonTitle}
         onTypeChange={setLessonType}
         isCreating={createLessonMutation.isPending}
+        isHealth={isHealth}
+        estimatedHours={lessonEstimatedHours}
+        hourType={lessonHourType}
+        isCreditHour={lessonIsCreditHour}
+        onEstimatedHoursChange={setLessonEstimatedHours}
+        onHourTypeChange={setLessonHourType}
+        onIsCreditHourChange={setLessonIsCreditHour}
       />
 
       {isContentModalOpen && (

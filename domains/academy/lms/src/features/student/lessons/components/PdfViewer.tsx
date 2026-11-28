@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   X,
   Download,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Document, Page, pdfjs } from "react-pdf";
+import { getReactPdfFileProp, resolveMediaUrl } from "@/lib/mediaUrl";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -111,6 +112,12 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
     ? Math.min(containerWidth - 48, 900) + zoomBoost
     : undefined;
 
+  const resolvedDownloadUrl = useMemo(
+    () => resolveMediaUrl(url, { withAuth: true }),
+    [url],
+  );
+  const pdfFile = useMemo(() => getReactPdfFileProp(url), [url]);
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-white">
       {/* Header */}
@@ -184,7 +191,7 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
               asChild
               className="h-9 w-9 rounded-lg text-slate-500 hover:bg-slate-100"
             >
-              <a href={url} download target="_blank" rel="noopener noreferrer">
+              <a href={resolvedDownloadUrl} download target="_blank" rel="noopener noreferrer">
                 <Download className="w-[18px] h-[18px]" />
               </a>
             </Button>
@@ -255,7 +262,7 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
             {containerWidth > 0 && (
               <div className="flex justify-center py-8 px-4">
                 <Document
-                  file={url}
+                  file={pdfFile}
                   onLoadSuccess={handleDocumentLoadSuccess}
                   onLoadError={handleDocumentLoadError}
                   loading={null}

@@ -34,9 +34,22 @@ export const clearAuth = () => {
 
 // Interceptor to add token to requests and normalize routes
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("accessToken");
+  const token =
+    localStorage.getItem("accessToken") ||
+    sessionStorage.getItem("accessToken");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (config.data instanceof FormData && config.headers) {
+    // Let the browser generate the multipart boundary automatically
+    if (
+      "delete" in config.headers &&
+      typeof config.headers.delete === "function"
+    ) {
+      config.headers.delete("Content-Type");
+    } else {
+      delete (config.headers as Record<string, unknown>)["Content-Type"];
+    }
   }
   if (config.url) {
     // Strip redundant leading /api/v1/academy, /api/v1, or /academy prefixes

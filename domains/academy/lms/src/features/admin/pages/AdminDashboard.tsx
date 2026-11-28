@@ -23,6 +23,7 @@ import {
   useAdminCourses,
   useApproveCourse,
   useRejectCourse,
+  useUpdateCourseStatus,
   useAdminAnalytics,
   useDeleteCourse,
 } from "@/hooks/useAcademy";
@@ -166,6 +167,7 @@ const AdminDashboard = () => {
   );
   const approveCourseMutation = useApproveCourse();
   const rejectCourseMutation = useRejectCourse();
+  const updateCourseStatusMutation = useUpdateCourseStatus();
   const deleteCourseMutation = useDeleteCourse();
 
   const { data: analyticsData, isLoading: analyticsLoading } =
@@ -319,8 +321,16 @@ const AdminDashboard = () => {
   };
 
   const handleReviewCourse = (course: Course) => {
+    approveCourseMutation.reset();
+    rejectCourseMutation.reset();
     setSelectedCourse(course);
   };
+
+  const approveCourseRawErr = (approveCourseMutation.error as any)?.response
+    ?.data?.message;
+  const approveCourseErrorMessage = Array.isArray(approveCourseRawErr)
+    ? approveCourseRawErr.join(", ")
+    : approveCourseRawErr || null;
 
   const onApproveCourse = (id: string, notes: string) => {
     approveCourseMutation.mutate(id, {
@@ -331,6 +341,13 @@ const AdminDashboard = () => {
   const onRejectCourse = (id: string, notes: string) => {
     rejectCourseMutation.mutate(
       { courseId: id, reason: notes },
+      { onSuccess: () => setSelectedCourse(null) },
+    );
+  };
+
+  const onUnpublishCourse = (id: string) => {
+    updateCourseStatusMutation.mutate(
+      { courseId: id, status: "DRAFT" },
       { onSuccess: () => setSelectedCourse(null) },
     );
   };
@@ -676,6 +693,21 @@ const AdminDashboard = () => {
                                 >
                                   Manage
                                 </button>
+
+                                {course.status === "PUBLISHED" && (
+                                  <button
+                                    className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-medium rounded-lg transition-colors disabled:opacity-40"
+                                    disabled={updateCourseStatusMutation.isPending}
+                                    onClick={() =>
+                                      updateCourseStatusMutation.mutate({
+                                        courseId: String(course.id),
+                                        status: "DRAFT",
+                                      })
+                                    }
+                                  >
+                                    Unpublish
+                                  </button>
+                                )}
 
                                 <button
                                   className="h-8 w-8 flex items-center justify-center text-red-500  hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg transition-colors disabled:opacity-40"
@@ -1211,12 +1243,20 @@ const AdminDashboard = () => {
         {selectedCourse && (
           <ReviewCourseModal
             course={selectedCourse}
-            onClose={() => setSelectedCourse(null)}
+            onClose={() => {
+              approveCourseMutation.reset();
+              rejectCourseMutation.reset();
+              setSelectedCourse(null);
+            }}
             onApprove={onApproveCourse}
             onReject={onRejectCourse}
+            onUnpublish={onUnpublishCourse}
             isProcessing={
-              approveCourseMutation.isPending || rejectCourseMutation.isPending
+              approveCourseMutation.isPending ||
+              rejectCourseMutation.isPending ||
+              updateCourseStatusMutation.isPending
             }
+            approveError={approveCourseErrorMessage}
           />
         )}
 

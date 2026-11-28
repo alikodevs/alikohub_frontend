@@ -230,6 +230,11 @@ export const ExerciseModal = ({
       options: validType === "SHORT_TEXT" ? [] : data.options,
       correctAnswer: data.correctAnswer,
       points: Number(data.points) || 1,
+      ...(data.rubricId
+        ? { rubricId: data.rubricId }
+        : initialData
+          ? { rubricId: null }
+          : {}),
     };
   };
 

@@ -52,6 +52,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { RubricCriteriaTable } from "@/features/rubric/components/RubricCriteriaTable";
 import { DiscussionForumView } from "@/features/rubric/components/DiscussionForumView";
 import { ExamIdentityVerificationCard } from "@/features/rubric/components/ExamIdentityVerificationCard";
@@ -480,7 +481,7 @@ const LmsLearn = () => {
 
   const isPdf =
     (activeItem as any)?.type === "PDF" ||
-    (activeItem as any)?.url?.toLowerCase().endsWith(".pdf");
+    (activeItem as any)?.url?.split("?")[0]?.toLowerCase().endsWith(".pdf");
 
   const exercises =
     (activeItem as any)?.exercises || activeLesson?.exercises || [];
@@ -1418,14 +1419,7 @@ const LmsLearn = () => {
     return `https://www.youtube.com/embed/${videoId}?autoplay=0&rel=0&enablejsapi=1&origin=${origin}`;
   };
 
-  const getFullUrl = (url?: string) => {
-    if (!url) return "";
-    if (url.startsWith("http")) return url;
-    const baseUrl =
-      import.meta.env.VITE_API_URL || "https://api.consultancy.alikohub.com";
-    const cleanUrl = url.startsWith("/") ? url : `/${url}`;
-    return `${baseUrl}${cleanUrl}`;
-  };
+  const getFullUrl = (url?: string) => resolveMediaUrl(url, { withAuth: true });
 
   const parseOptions = (options: any): string[] => {
     if (Array.isArray(options)) return options;

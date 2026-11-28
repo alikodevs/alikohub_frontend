@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 export type DisciplineType =
   | "healthcare"
@@ -170,7 +171,7 @@ export const CourseThumbnail: React.FC<CourseThumbnailProps> = ({
         )}
       >
         <img
-          src={thumbnail}
+          src={normalizeStorageUrl(thumbnail)}
           alt={title || "Course thumbnail"}
           className="w-full h-full object-cover"
           onError={(e) => {

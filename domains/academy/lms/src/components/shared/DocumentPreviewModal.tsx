@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X, Download, ExternalLink, Loader2, FileText, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 interface DocumentPreviewModalProps {
   isOpen: boolean;
@@ -76,7 +77,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           headers["Authorization"] = `Bearer ${token}`;
         }
 
-        const response = await fetch(fileUrl!, { headers });
+        const response = await fetch(normalizeStorageUrl(fileUrl!), { headers });
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }

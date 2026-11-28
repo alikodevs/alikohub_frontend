@@ -29,6 +29,7 @@ import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { CourseThumbnail, detectDiscipline } from "@/components/shared/CourseThumbnail";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 
 const tabs = ["In progress", "Completed"] as const;
 
@@ -494,7 +495,7 @@ export const StudentProgress = () => {
                           {enrollment.course?.thumbnail &&
                           !enrollment.course.thumbnail.includes("placeholder") ? (
                             <img
-                              src={enrollment.course.thumbnail}
+                              src={normalizeStorageUrl(enrollment.course.thumbnail)}
                               alt={enrollment.course?.title || "Course"}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />

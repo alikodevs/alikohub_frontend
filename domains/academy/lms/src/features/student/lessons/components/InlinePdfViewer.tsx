@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getReactPdfFileProp } from "@/lib/mediaUrl";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -77,6 +78,8 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
     [numPages, onPageChange],
   );
 
+  const pdfFile = useMemo(() => getReactPdfFileProp(fileUrl), [fileUrl]);
+
   // Reset to page 1 whenever the file itself changes
   useEffect(() => {
     setPageNumber(1);
@@ -123,7 +126,7 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
 
         {containerWidth > 0 && (
           <Document
-            file={fileUrl}
+            file={pdfFile}
             onLoadSuccess={handleDocumentLoadSuccess}
             onLoadError={handleDocumentLoadError}
             loading={null}

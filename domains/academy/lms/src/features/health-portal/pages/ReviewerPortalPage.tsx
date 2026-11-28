@@ -26,6 +26,8 @@ import {
   Send,
   Plus,
   LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 import { useLogout } from "@/features/auth/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -119,6 +121,7 @@ export const ReviewerPortalPage: React.FC = () => {
   });
   const [replyTextByReq, setReplyTextByReq] = useState<Record<number, string>>({});
   const [exportingType, setExportingType] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const { data: overviewList } = useReviewerOverview(undefined);
   const { data: overview, isLoading: overviewLoading } =
@@ -246,69 +249,111 @@ export const ReviewerPortalPage: React.FC = () => {
     },
   ];
 
+  const renderNavSections = (onNavigate?: () => void) => (
+    <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+      {navSections.map((sec) => (
+        <div key={sec.title}>
+          <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            {sec.title}
+          </p>
+          <div className="space-y-0.5">
+            {sec.items.map((item) => {
+              const Icon = item.icon;
+              const active =
+                activeTab === item.tab ||
+                (item.tab === "curriculum" && activeTab === "unit-detail");
+              return (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={onNavigate}
+                  className={cn(
+                    "flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors",
+                    active
+                      ? "bg-[#EAF3F9] text-[#0A65A0] font-semibold"
+                      : "text-slate-600 hover:bg-slate-50",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {typeof (item as any).badge === "number" && (item as any).badge > 0 && (
+                    <Badge className="bg-amber-500 text-white border-0 text-[10px] px-1.5 py-0">
+                      {(item as any).badge}
+                    </Badge>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+
   return (
     <div className="min-h-screen flex bg-[#F4F8FB]">
-      {/* Left Sidebar (matching PDF W1) */}
-      <aside className="w-64 bg-white border-r border-slate-200 shrink-0 hidden lg:flex flex-col">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-100">
+      {/* Desktop Sidebar */}
+      <aside className="w-64 bg-white border-r border-slate-200 shrink-0 hidden lg:flex flex-col sticky top-0 h-screen">
+        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-100 shrink-0">
           <img src={logoLms} alt="Aliko Academy LMS" className="h-8 w-auto" />
         </div>
-        <nav className="flex-1 overflow-y-auto p-3 space-y-5">
-          {navSections.map((sec) => (
-            <div key={sec.title}>
-              <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {sec.title}
-              </p>
-              <div className="space-y-0.5">
-                {sec.items.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    activeTab === item.tab ||
-                    (item.tab === "curriculum" && activeTab === "unit-detail");
-                  return (
-                    <Link
-                      key={item.href}
-                      to={item.href}
-                      className={cn(
-                        "flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors",
-                        active
-                          ? "bg-[#EAF3F9] text-[#0A65A0] font-semibold"
-                          : "text-slate-600 hover:bg-slate-50",
-                      )}
-                    >
-                      <span className="flex items-center gap-2.5 truncate">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {typeof (item as any).badge === "number" && (item as any).badge > 0 && (
-                        <Badge className="bg-amber-500 text-white border-0 text-[10px] px-1.5 py-0">
-                          {(item as any).badge}
-                        </Badge>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
+        {renderNavSections()}
       </aside>
+
+      {/* Mobile / Tablet Navigation Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col h-full shadow-xl z-10">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 shrink-0">
+              <img src={logoLms} alt="Aliko Academy LMS" className="h-8 w-auto" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileNavOpen(false)}
+                className="h-8 w-8 rounded-lg text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+            {renderNavSections(() => setMobileNavOpen(false))}
+          </aside>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3">
-            <Badge className="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">
+        <header className="sticky top-0 z-30 min-h-16 py-2.5 bg-white border-b border-slate-200 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Open reviewer menu"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden h-9 w-9 rounded-xl border border-slate-200 text-slate-700 shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </Button>
+            <Badge className="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold truncate max-w-[230px] sm:max-w-none">
               {overview?.readOnlyBanner || "Read-only review access · all views logged"}
             </Badge>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
             {cohorts.length > 0 && (
               <select
+                aria-label="Select cohort"
                 value={activeCohortId || ""}
                 onChange={(e) => setSelectedCohortId(Number(e.target.value))}
-                className="h-8 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+                className="h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 flex-1 sm:flex-initial min-w-0 max-w-[220px]"
               >
                 {cohorts.map((c: any) => (
                   <option key={c.id} value={c.id}>
@@ -317,11 +362,11 @@ export const ReviewerPortalPage: React.FC = () => {
                 ))}
               </select>
             )}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-[#0F2A4A] text-white text-xs font-bold flex items-center justify-center">
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[#0F2A4A] text-white text-xs font-bold flex items-center justify-center shrink-0">
                 WR
               </div>
-              <div className="hidden sm:block leading-tight">
+              <div className="hidden md:block leading-tight">
                 <p className="text-xs font-semibold text-slate-900">WABON Reviewer</p>
                 <p className="text-[10px] text-slate-500">Nursing Education Consultant · read-only</p>
               </div>
@@ -330,7 +375,7 @@ export const ReviewerPortalPage: React.FC = () => {
                 size="sm"
                 onClick={() => logout()}
                 title="Sign out"
-                className="h-8 px-2 text-slate-500 hover:text-red-600"
+                className="h-8 px-2 text-slate-500 hover:text-red-600 shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </Button>
@@ -338,13 +383,13 @@ export const ReviewerPortalPage: React.FC = () => {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {/* W1 · Overview */}
           {activeTab === "overview" && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h1 className="text-xl font-bold text-slate-900">
+                <div className="min-w-0">
+                  <h1 className="text-lg sm:text-xl font-bold text-slate-900">
                     Program Review · Aliko Academy NA-C Training Program
                   </h1>
                   <p className="text-xs text-slate-500">
@@ -355,7 +400,7 @@ export const ReviewerPortalPage: React.FC = () => {
                   size="sm"
                   onClick={() => handleDownloadExport("dossier")}
                   disabled={exportingType === "dossier"}
-                  className="bg-[#0F2A4A] hover:bg-[#173963] text-white text-xs rounded-xl"
+                  className="bg-[#0F2A4A] hover:bg-[#173963] text-white text-xs rounded-xl w-full sm:w-auto shrink-0"
                 >
                   <Download className="w-3.5 h-3.5 mr-1.5" />
                   {exportingType === "dossier" ? "Building..." : "Download Full Dossier"}
@@ -368,7 +413,7 @@ export const ReviewerPortalPage: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
                     <Card className="bg-[#10B981] text-white border-0">
                       <CardContent className="p-4">
                         <p className="text-[11px] uppercase font-semibold opacity-90">Requirements Met</p>
@@ -421,8 +466,8 @@ export const ReviewerPortalPage: React.FC = () => {
                           Compliance by Area
                         </CardTitle>
                       </CardHeader>
-                      <CardContent>
-                        <table className="w-full text-xs">
+                      <CardContent className="overflow-x-auto">
+                        <table className="w-full min-w-[540px] text-xs">
                           <thead>
                             <tr className="border-b border-slate-200 text-left text-[11px] uppercase text-slate-500">
                               <th className="py-2 pr-3">Area</th>
@@ -435,12 +480,16 @@ export const ReviewerPortalPage: React.FC = () => {
                             {(overview?.complianceByArea || []).map((row: any) => (
                               <tr
                                 key={row.area}
-                                onClick={() => navigate(`/health/reviewer/${row.evidenceRoute}`)}
+                                onClick={() =>
+                                  navigate(
+                                    `/health/reviewer/${row.evidenceRoute === "ratios" ? "cohorts" : row.evidenceRoute}`,
+                                  )
+                                }
                                 className="hover:bg-slate-50 cursor-pointer"
                               >
-                                <td className="py-2.5 pr-3 font-semibold text-slate-900">{row.area}</td>
+                                <td className="py-2.5 pr-3 font-semibold text-slate-900 whitespace-nowrap">{row.area}</td>
                                 <td className="py-2.5 px-2 text-slate-600">{row.rule}</td>
-                                <td className="py-2.5 px-2">
+                                <td className="py-2.5 px-2 whitespace-nowrap">
                                   <Badge
                                     variant="outline"
                                     className={
@@ -452,7 +501,7 @@ export const ReviewerPortalPage: React.FC = () => {
                                     {row.status === "MET" ? "Met" : `Open ${row.detail || ""}`}
                                   </Badge>
                                 </td>
-                                <td className="py-2.5 pl-2 text-right font-semibold text-primary">
+                                <td className="py-2.5 pl-2 text-right font-semibold text-primary whitespace-nowrap">
                                   Open <ChevronRight className="w-3.5 h-3.5 inline" />
                                 </td>
                               </tr>
@@ -470,9 +519,9 @@ export const ReviewerPortalPage: React.FC = () => {
                       </CardHeader>
                       <CardContent className="space-y-2.5 text-xs">
                         {Object.entries(overview?.programAtAGlance || {}).map(([k, v]) => (
-                          <div key={k} className="flex justify-between gap-2 py-1 border-b border-slate-100">
-                            <span className="text-slate-500 capitalize">{k.replace(/([A-Z])/g, " $1")}</span>
-                            <span className="font-semibold text-slate-900 text-right">{String(v)}</span>
+                          <div key={k} className="flex flex-wrap justify-between gap-2 py-1 border-b border-slate-100">
+                            <span className="text-slate-500 capitalize shrink-0">{k.replace(/([A-Z])/g, " $1")}</span>
+                            <span className="font-semibold text-slate-900 text-right break-words min-w-0">{String(v)}</span>
                           </div>
                         ))}
                       </CardContent>
@@ -519,15 +568,15 @@ export const ReviewerPortalPage: React.FC = () => {
                         <div className="divide-y divide-slate-100 text-xs">
                           {(programProfile?.documents || []).map((doc: any) => (
                             <div key={doc.id} className="py-2.5 flex items-center justify-between gap-3">
-                              <div>
-                                <p className="font-semibold text-slate-900">{doc.title}</p>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 truncate">{doc.title}</p>
                                 <p className="text-[11px] text-slate-500">{doc.category}</p>
                               </div>
                               <a
                                 href={doc.fileUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="font-semibold text-primary hover:underline"
+                                className="font-semibold text-primary hover:underline shrink-0"
                               >
                                 View
                               </a>
@@ -545,15 +594,15 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W3 · Curriculum & Units */}
           {activeTab === "curriculum" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">Curriculum &amp; Units</h1>
+                  <h1 className="text-lg sm:text-xl font-bold text-slate-900">Curriculum &amp; Units</h1>
                   <p className="text-xs text-slate-500">
                     {curriculum?.courseTitle} · v{curriculum?.version}
                   </p>
                 </div>
                 {activeCourseId && (
-                  <Button asChild variant="outline" size="sm" className="text-xs rounded-xl">
+                  <Button asChild variant="outline" size="sm" className="text-xs rounded-xl w-full sm:w-auto shrink-0">
                     <Link to={`/learn/${activeCourseId}`}>
                       <PlayCircle className="w-3.5 h-3.5 mr-1.5" /> Open Course Player (Read-Only)
                     </Link>
@@ -563,7 +612,7 @@ export const ReviewerPortalPage: React.FC = () => {
 
               <Card className="border-slate-200/80 shadow-xs">
                 <CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[640px] text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-[11px] uppercase text-slate-500">
                         <th className="py-2 pr-3">Unit</th>
@@ -590,7 +639,7 @@ export const ReviewerPortalPage: React.FC = () => {
                               {u.status}
                             </Badge>
                           </td>
-                          <td className="py-2.5 pl-2 text-right">
+                          <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                             <Link
                               to={`/health/reviewer/units/${u.moduleId}`}
                               className="font-semibold text-primary hover:underline"
@@ -610,13 +659,13 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W4 · Unit Detail */}
           {activeTab === "unit-detail" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Button variant="outline" size="sm" onClick={() => navigate("/health/reviewer/curriculum")} className="rounded-xl text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <Button variant="outline" size="sm" onClick={() => navigate("/health/reviewer/curriculum")} className="rounded-xl text-xs shrink-0">
                     <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
                   </Button>
-                  <div>
-                    <h1 className="text-xl font-bold text-slate-900">{unitDetail?.title || "Unit Detail"}</h1>
+                  <div className="min-w-0">
+                    <h1 className="text-lg sm:text-xl font-bold text-slate-900">{unitDetail?.title || "Unit Detail"}</h1>
                     <p className="text-xs text-slate-500">
                       Theory: {unitDetail?.totals?.theoryHours ?? 0}h · Lab: {unitDetail?.totals?.labHours ?? 0}h
                     </p>
@@ -631,7 +680,7 @@ export const ReviewerPortalPage: React.FC = () => {
                   <Card className="lg:col-span-2 border-slate-200/80 shadow-xs">
                     <CardHeader className="pb-3"><CardTitle className="text-sm font-bold">Item List</CardTitle></CardHeader>
                     <CardContent className="overflow-x-auto">
-                      <table className="w-full text-xs">
+                      <table className="w-full min-w-[520px] text-xs">
                         <thead>
                           <tr className="border-b border-slate-200 text-left text-[11px] uppercase text-slate-500">
                             <th className="py-2 pr-2">#</th>
@@ -703,7 +752,7 @@ export const ReviewerPortalPage: React.FC = () => {
                   <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-sm font-bold">Sessions &amp; Groups ({ratiosData?.threeMonthWindow?.daysRemaining ?? 0} days left in 3-month window)</CardTitle></CardHeader>
                     <CardContent className="overflow-x-auto">
-                      <table className="w-full text-xs">
+                      <table className="w-full min-w-[520px] text-xs">
                         <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Event</th><th className="py-2">Kind</th><th className="py-2">Group Size</th><th className="py-2">Date</th></tr></thead>
                         <tbody className="divide-y">
                           {(ratiosData?.sessionsAndGroups || []).map((s: any, idx: number) => (
@@ -722,8 +771,8 @@ export const ReviewerPortalPage: React.FC = () => {
           {activeTab === "seat-time" && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-xl font-bold text-slate-900">Attendance &amp; Seat-Time</h1>
-                <div className="flex items-center gap-3">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900">Attendance &amp; Seat-Time</h1>
+                <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                     {maskedNames ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     Mask Student Names
@@ -742,7 +791,7 @@ export const ReviewerPortalPage: React.FC = () => {
                   <Card className="lg:col-span-2">
                     <CardHeader className="pb-2"><CardTitle className="text-sm font-bold">Student Log</CardTitle></CardHeader>
                     <CardContent className="overflow-x-auto">
-                      <table className="w-full text-xs">
+                      <table className="w-full min-w-[540px] text-xs">
                         <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Student</th><th className="py-2">Orientation</th><th className="py-2">Week 1</th><th className="py-2">Theory Hours</th><th className="py-2">Pace</th></tr></thead>
                         <tbody className="divide-y">
                           {(seatTimeData?.students || []).map((st: any, idx: number) => (
@@ -761,7 +810,7 @@ export const ReviewerPortalPage: React.FC = () => {
                 </div>
               )}
               <Dialog open={Boolean(selectedStudentId)} onOpenChange={(o) => !o && setSelectedStudentId(null)}>
-                <DialogContent><DialogHeader><DialogTitle>Day-by-Day Seat-Time Log</DialogTitle></DialogHeader>
+                <DialogContent className="w-[95vw] sm:max-w-lg rounded-2xl"><DialogHeader><DialogTitle>Day-by-Day Seat-Time Log</DialogTitle></DialogHeader>
                   <div className="space-y-2 text-xs max-h-72 overflow-y-auto">
                     {(studentDailyLog?.dailyLog || []).length === 0 ? <p className="text-slate-500">No daily logs recorded.</p> : (studentDailyLog?.dailyLog || []).map((d: any) => (
                       <div key={d.date} className="flex justify-between py-1.5 border-b"><span>{d.date}</span><strong>{d.activeMinutes} min</strong></div>
@@ -775,10 +824,10 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W7 · Assessments & Integrity */}
           {activeTab === "integrity" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-slate-900">Assessments &amp; Integrity</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Assessments &amp; Integrity</h1>
               {integrityLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
                 <Card><CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[620px] text-xs">
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Unit Quiz</th><th className="py-2">Pool / Drawn</th><th className="py-2">Sessions</th><th className="py-2">ID Verified</th><th className="py-2">Flags</th><th className="py-2">Cleared</th><th className="py-2">Pass Rate</th></tr></thead>
                     <tbody className="divide-y">
                       {(integrityData?.units || []).map((u: any) => (
@@ -803,7 +852,7 @@ export const ReviewerPortalPage: React.FC = () => {
                     <Card><CardContent className="p-4"><p className="text-xs text-slate-500">Approved Evaluators</p><p className="text-xl font-bold mt-1">{skillsData?.approvedEvaluatorsCount ?? 0}</p></CardContent></Card>
                   </div>
                   <Card><CardContent className="pt-5 overflow-x-auto">
-                    <table className="w-full text-xs">
+                    <table className="w-full min-w-[560px] text-xs">
                       <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">No.</th><th className="py-2">Skill</th><th className="py-2">Unit</th><th className="py-2">Students Passed</th><th className="py-2">Last Check-off</th></tr></thead>
                       <tbody className="divide-y">
                         {(skillsData?.skills || []).map((s: any) => (
@@ -820,10 +869,10 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W9 · Clinical Records */}
           {activeTab === "clinical" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-slate-900">Clinical Records</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Clinical Records</h1>
               {clinicalLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
                 <Card><CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[540px] text-xs">
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Date</th><th className="py-2">Facility</th><th className="py-2">Group</th><th className="py-2">Students</th><th className="py-2">Signed Hours</th></tr></thead>
                     <tbody className="divide-y">
                       {(clinicalData || []).map((c: any) => (
@@ -839,10 +888,10 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W10 · Faculty Credentials */}
           {activeTab === "faculty" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-slate-900">Faculty Credentials</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Faculty Credentials</h1>
               {facultyLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
                 <Card><CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[560px] text-xs">
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Instructor</th><th className="py-2">WA License</th><th className="py-2">Expires</th><th className="py-2">LTC Exp</th><th className="py-2">Verified</th></tr></thead>
                     <tbody className="divide-y">
                       {(facultyData || []).map((f: any) => (
@@ -858,10 +907,10 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* W11 · Clinical Facilities */}
           {activeTab === "facilities" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-slate-900">Clinical Facilities</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Clinical Facilities</h1>
               {facilitiesLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
                 <Card><CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[520px] text-xs">
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Facility</th><th className="py-2">Unit Type</th><th className="py-2">Agreement</th><th className="py-2">Max Ratio</th><th className="py-2">Status</th></tr></thead>
                     <tbody className="divide-y">
                       {(facilitiesData || []).map((f: any) => (
@@ -879,10 +928,10 @@ export const ReviewerPortalPage: React.FC = () => {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">Requirements Crosswalk — 64 items</h1>
+                  <h1 className="text-lg sm:text-xl font-bold text-slate-900">Requirements Crosswalk — 64 items</h1>
                   <p className="text-xs text-slate-500">64 WABON WAC 246-841A requirements mapped to live LMS evidence</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {(["ALL", "MET", "OPEN"] as const).map((tab) => (
                     <Button
                       key={tab}
@@ -898,7 +947,7 @@ export const ReviewerPortalPage: React.FC = () => {
               </div>
               {crosswalkLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
                 <Card><CardContent className="pt-5 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full min-w-[640px] text-xs">
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">#</th><th className="py-2">Requirement</th><th className="py-2">Where It Is Met</th><th className="py-2">Evidence</th><th className="py-2">Status</th></tr></thead>
                     <tbody className="divide-y">
                       {(crosswalkData?.items || [])
@@ -922,9 +971,9 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* Evidence Locker */}
           {activeTab === "evidence-locker" && (
             <div className="space-y-6">
-              <h1 className="text-xl font-bold text-slate-900">Evidence Locker</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900">Evidence Locker</h1>
               <Card><CardContent className="pt-5 overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="w-full min-w-[440px] text-xs">
                   <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Export</th><th className="py-2">Format</th><th className="py-2 text-right">Download</th></tr></thead>
                   <tbody className="divide-y">
                     {[
@@ -937,7 +986,7 @@ export const ReviewerPortalPage: React.FC = () => {
                       <tr key={exp.type}>
                         <td className="py-3 font-semibold text-slate-900">{exp.label}</td>
                         <td className="py-3">{exp.format}</td>
-                        <td className="py-3 text-right">
+                        <td className="py-3 text-right whitespace-nowrap">
                           <Button size="sm" variant="outline" disabled={exportingType === exp.type} onClick={() => handleDownloadExport(exp.type)} className="h-7 text-xs rounded-lg">
                             <Download className="w-3.5 h-3.5 mr-1" /> {exportingType === exp.type ? "Generating..." : "Download"}
                           </Button>
@@ -953,9 +1002,9 @@ export const ReviewerPortalPage: React.FC = () => {
           {/* Requests & Findings */}
           {activeTab === "requests" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h1 className="text-xl font-bold text-slate-900">Requests &amp; Findings</h1>
-                <Button size="sm" onClick={() => setNewReqOpen(true)} className="bg-[#0F2A4A] text-white text-xs rounded-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900">Requests &amp; Findings</h1>
+                <Button size="sm" onClick={() => setNewReqOpen(true)} className="bg-[#0F2A4A] text-white text-xs rounded-xl shrink-0">
                   <Plus className="w-3.5 h-3.5 mr-1" /> New Request
                 </Button>
               </div>
@@ -965,13 +1014,13 @@ export const ReviewerPortalPage: React.FC = () => {
                 <div className="space-y-4">
                   {requestsData.map((req: any) => (
                     <Card key={req.id}>
-                      <CardContent className="p-5 space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
+                      <CardContent className="p-4 sm:p-5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                          <div className="min-w-0">
                             <h3 className="text-sm font-bold text-slate-900">{req.title}</h3>
                             {req.description && <p className="text-xs text-slate-600 mt-1">{req.description}</p>}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
                             <Badge variant="outline">{req.status}</Badge>
                             {req.status !== "RESOLVED" && (
                               <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => updateReqStatus.mutate({ id: req.id, status: "RESOLVED" })}>
@@ -983,22 +1032,22 @@ export const ReviewerPortalPage: React.FC = () => {
                         {(req.replies || []).length > 0 && (
                           <div className="pl-4 border-l-2 border-slate-200 space-y-2">
                             {req.replies.map((rep: any) => (
-                              <div key={rep.id} className="text-xs bg-slate-50 rounded-lg p-2.5">
+                              <div key={rep.id} className="text-xs bg-slate-50 rounded-lg p-2.5 break-words">
                                 <span className="font-semibold text-slate-800">{rep.authorRole}:</span> {rep.body}
                               </div>
                             ))}
                           </div>
                         )}
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
                           <Input
                             value={replyTextByReq[req.id] || ""}
                             onChange={(e) => setReplyTextByReq((p) => ({ ...p, [req.id]: e.target.value }))}
                             placeholder="Write a reply..."
-                            className="h-8 text-xs"
+                            className="h-8 text-xs flex-1 min-w-0"
                           />
                           <Button
                             size="sm"
-                            className="h-8 text-xs"
+                            className="h-8 text-xs shrink-0"
                             disabled={!replyTextByReq[req.id]?.trim() || replyReq.isPending}
                             onClick={() => {
                               const body = replyTextByReq[req.id]?.trim();
@@ -1017,7 +1066,7 @@ export const ReviewerPortalPage: React.FC = () => {
                 </div>
               )}
               <Dialog open={newReqOpen} onOpenChange={setNewReqOpen}>
-                <DialogContent><DialogHeader><DialogTitle>New Reviewer Request / Finding</DialogTitle></DialogHeader>
+                <DialogContent className="w-[95vw] sm:max-w-lg rounded-2xl"><DialogHeader><DialogTitle>New Reviewer Request / Finding</DialogTitle></DialogHeader>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();

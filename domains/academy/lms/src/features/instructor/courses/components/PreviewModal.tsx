@@ -7,6 +7,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { FileText, Video, Link as LinkIcon, HelpCircle } from "lucide-react";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 
 interface PreviewModalProps {
   isOpen: boolean;
@@ -20,13 +21,7 @@ interface PreviewModalProps {
   };
 }
 
-const getFullUrl = (url?: string) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  const baseUrl = import.meta.env.VITE_API_URL || "https://api.consultancy.alikohub.com";
-  const cleanUrl = url.startsWith("/") ? url : `/${url}`;
-  return `${baseUrl}${cleanUrl}`;
-};
+const getFullUrl = (url?: string) => resolveMediaUrl(url, { withAuth: true });
 
 const parseOptions = (options: any): string[] => {
   if (Array.isArray(options)) return options;

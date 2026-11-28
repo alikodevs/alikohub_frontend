@@ -1,4 +1,5 @@
 import api from "../lib/api";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 import type {
   Course,
   Module,
@@ -79,15 +80,31 @@ const serializeCoursePayload = (
     }
   );
 
-  if (
-    typeof payload.thumbnail !== "string" ||
-    (!payload.thumbnail.startsWith("http://") &&
-      !payload.thumbnail.startsWith("https://"))
-  ) {
+  if (typeof payload.thumbnail === "string" && payload.thumbnail.trim()) {
+    const normalizedThumb = normalizeStorageUrl(payload.thumbnail);
+    if (
+      normalizedThumb.startsWith("http://") ||
+      normalizedThumb.startsWith("https://")
+    ) {
+      payload.thumbnail = normalizedThumb;
+    } else {
+      delete payload.thumbnail;
+    }
+  } else {
     delete payload.thumbnail;
   }
 
   return payload;
+};
+
+const extractThumbnailFile = (
+  data: FormData | Record<string, any>,
+): File | null => {
+  if (data instanceof FormData) {
+    const thumb = data.get("thumbnail");
+    return thumb instanceof File ? thumb : null;
+  }
+  return data?.thumbnail instanceof File ? data.thumbnail : null;
 };
 
 export const academyService = {
@@ -496,8 +513,43 @@ export const academyService = {
       return response.data;
     },
 
+    uploadMediaFile: async (
+      file: File,
+      mediaType?: "image" | "document" | "video",
+    ): Promise<string> => {
+      const detectedType =
+        mediaType ||
+        (file.type.startsWith("video/")
+          ? "video"
+          : file.type.startsWith("image/")
+            ? "image"
+            : "document");
+      const uploadForm = new FormData();
+      uploadForm.append("file", file);
+      uploadForm.append("type", detectedType);
+      const response = await api.post<any>("/upload", uploadForm);
+      const rawUrl =
+        response.data?.url ||
+        response.data?.fileUrl ||
+        response.data?.secure_url ||
+        response.data?.data?.url ||
+        response.data?.data?.fileUrl ||
+        "";
+      if (!rawUrl) {
+        throw new Error("File upload succeeded but returned no URL");
+      }
+      return normalizeStorageUrl(rawUrl);
+    },
+
     createCourse: async (formData: FormData | Record<string, any>) => {
+      const thumbnailFile = extractThumbnailFile(formData);
       const payload = serializeCoursePayload(formData);
+      if (thumbnailFile) {
+        payload.thumbnail = await academyService.instructor.uploadMediaFile(
+          thumbnailFile,
+          "image",
+        );
+      }
       let response;
       try {
         response = await api.post<Course>("/courses", payload, {
@@ -512,17 +564,39 @@ export const academyService = {
     },
 
     updateCourse: async (courseId: string, data: FormData | Record<string, any>) => {
+      const thumbnailFile = extractThumbnailFile(data);
       const payload = serializeCoursePayload(data);
+      if (thumbnailFile) {
+        payload.thumbnail = await academyService.instructor.uploadMediaFile(
+          thumbnailFile,
+          "image",
+        );
+      }
       let response;
       try {
-        response = await api.put<Course>(`/courses/${courseId}`, payload, {
+        response = await api.patch<Course>(`/courses/${courseId}`, payload, {
           headers: { "Content-Type": "application/json" },
         });
-      } catch {
-        response = await api.put<Course>(`/academy/courses/${courseId}`, payload, {
-          headers: { "Content-Type": "application/json" },
-        });
+      } catch (err: any) {
+        if (err?.response?.status !== 404) {
+          throw err;
+        }
+        response = await api.patch<Course>(
+          `/academy/courses/${courseId}`,
+          payload,
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        );
       }
+      return response.data;
+    },
+
+    updateCourseStatus: async (courseId: string, status: string) => {
+      const response = await api.patch<Course>(
+        `/courses/${courseId}/status`,
+        { status },
+      );
       return response.data;
     },
 
@@ -591,16 +665,24 @@ export const academyService = {
       title: string;
       description?: string;
       unitNumber?: number;
+      isOrientationModule?: boolean;
+      track?: string;
       targetTheoryHours?: number;
       targetLabHours?: number;
     }) => {
       const payload: Record<string, any> = {
         courseId: Number(data.courseId),
         title: data.title,
-        description: data.description || "",
+        description: data.description?.trim() || data.title,
       };
       if (data.unitNumber !== undefined && !isNaN(Number(data.unitNumber))) {
         payload.unitNumber = Number(data.unitNumber);
+      }
+      if (data.isOrientationModule !== undefined) {
+        payload.isOrientationModule = Boolean(data.isOrientationModule);
+      }
+      if (data.track) {
+        payload.track = data.track;
       }
       if (data.targetTheoryHours !== undefined && !isNaN(Number(data.targetTheoryHours))) {
         payload.targetTheoryHours = Number(data.targetTheoryHours);
@@ -614,11 +696,45 @@ export const academyService = {
 
     updateModule: async (
       moduleId: string,
-      data: { title?: string; description?: string },
+      data: {
+        title?: string;
+        description?: string;
+        unitNumber?: number | null;
+        isOrientationModule?: boolean;
+        track?: string;
+        targetTheoryHours?: number;
+        targetLabHours?: number;
+      },
     ) => {
+      const payload: Record<string, any> = {};
+      if (data.title !== undefined) payload.title = data.title;
+      const trimmedDesc = data.description?.trim();
+      if (trimmedDesc) payload.description = trimmedDesc;
+      if (data.unitNumber !== undefined) {
+        payload.unitNumber =
+          data.unitNumber === null || isNaN(Number(data.unitNumber))
+            ? null
+            : Number(data.unitNumber);
+      }
+      if (data.isOrientationModule !== undefined) {
+        payload.isOrientationModule = Boolean(data.isOrientationModule);
+      }
+      if (data.track !== undefined) payload.track = data.track;
+      if (
+        data.targetTheoryHours !== undefined &&
+        !isNaN(Number(data.targetTheoryHours))
+      ) {
+        payload.targetTheoryHours = Number(data.targetTheoryHours);
+      }
+      if (
+        data.targetLabHours !== undefined &&
+        !isNaN(Number(data.targetLabHours))
+      ) {
+        payload.targetLabHours = Number(data.targetLabHours);
+      }
       const response = await api.put<Module>(
         `/modules/${moduleId}`,
-        data,
+        payload,
       );
       return response.data;
     },
@@ -633,6 +749,14 @@ export const academyService = {
       moduleId: string;
       title: string;
       type: string;
+      estimatedHours?: number;
+      hourType?: string;
+      isCreditHour?: boolean;
+      countsTowardSeatTime?: boolean;
+      mappedCompetency?: string;
+      crosswalkRow?: number;
+      isOrientationLesson?: boolean;
+      isWeekOneAttendanceGate?: boolean;
     }) => {
       const response = await api.post<Lesson>("/lessons", {
         ...data,
@@ -643,7 +767,19 @@ export const academyService = {
 
     updateLesson: async (
       lessonId: string,
-      data: { title?: string; type?: string; order?: number },
+      data: {
+        title?: string;
+        type?: string;
+        order?: number;
+        estimatedHours?: number;
+        hourType?: string;
+        isCreditHour?: boolean;
+        countsTowardSeatTime?: boolean;
+        mappedCompetency?: string | null;
+        crosswalkRow?: number | null;
+        isOrientationLesson?: boolean;
+        isWeekOneAttendanceGate?: boolean;
+      },
     ) => {
       const response = await api.put<Lesson>(
         `/lessons/${lessonId}`,
@@ -659,13 +795,55 @@ export const academyService = {
 
     // Content
     uploadContent: async (formData: FormData) => {
-      const response = await api.post<Content>(
-        "/content/upload",
-        formData,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-        },
-      );
+      const file = formData.get("file");
+      const lessonId = Number(formData.get("lessonId"));
+      const title = String(formData.get("title") || "").trim();
+      const type = String(formData.get("type") || "PDF").trim();
+      const description = formData.get("description")
+        ? String(formData.get("description")).trim()
+        : undefined;
+      const isDownloadableRaw = formData.get("isDownloadable");
+      const visibilityRaw = formData.get("visibility");
+
+      // Upload binary to storage-service first (academy-service /content/upload lacks Multer),
+      // then persist Content record cleanly as JSON.
+      if (file instanceof File) {
+        const mediaType =
+          type === "VIDEO"
+            ? "video"
+            : file.type.startsWith("image/")
+              ? "image"
+              : "document";
+        const uploadedUrl = await academyService.instructor.uploadMediaFile(
+          file,
+          mediaType,
+        );
+        try {
+          const response = await api.post<Content>("/content", {
+            lessonId,
+            title,
+            type,
+            url: uploadedUrl,
+            ...(description ? { body: description } : {}),
+            ...(isDownloadableRaw !== null
+              ? { isDownloadable: isDownloadableRaw === "true" }
+              : {}),
+            ...(visibilityRaw ? { visibility: String(visibilityRaw) } : {}),
+          });
+          return response.data;
+        } catch {
+          const fallback = await api.post<Content>("/content/upload", {
+            lessonId,
+            title,
+            type,
+            contentUrl: uploadedUrl,
+            ...(description ? { description } : {}),
+          });
+          return fallback.data;
+        }
+      }
+
+      const response = await api.post<Content>("/content/upload", formData);
       return response.data;
     },
 
@@ -821,6 +999,14 @@ export const academyService = {
 
     approveCourse: async (courseId: string) => {
       const response = await api.post(`/courses/${courseId}/approve`);
+      return response.data;
+    },
+
+    updateCourseStatus: async (courseId: string, status: string) => {
+      const response = await api.patch<Course>(
+        `/courses/${courseId}/status`,
+        { status },
+      );
       return response.data;
     },
 
