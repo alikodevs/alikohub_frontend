@@ -10,13 +10,12 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Document, Page, pdfjs } from "react-pdf";
-import { getReactPdfFileProp, resolveMediaUrl } from "@/lib/mediaUrl";
+import { Document, Page } from "react-pdf";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { useAuthenticatedPdf } from "@/hooks/useAuthenticatedPdf";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 interface PdfViewerProps {
   url: string;
@@ -36,9 +35,11 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
   const [numPages, setNumPages] = useState<number | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [zoomBoost, setZoomBoost] = useState(0); // extra px added on top of fit-width
-  const [isDocLoading, setIsDocLoading] = useState(true);
   const [isPageRendering, setIsPageRendering] = useState(true);
-  const [error, setError] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+
+  const { resolvedUrl, data, mode, fallbackToIframe } =
+    useAuthenticatedPdf(url);
 
   // Lock page scroll behind the modal while it's open
   useEffect(() => {
@@ -81,15 +82,13 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
   const handleDocumentLoadSuccess = useCallback(
     ({ numPages: total }: { numPages: number }) => {
       setNumPages(total);
-      setIsDocLoading(false);
     },
     [],
   );
 
   const handleDocumentLoadError = useCallback(() => {
-    setIsDocLoading(false);
-    setError(true);
-  }, []);
+    fallbackToIframe();
+  }, [fallbackToIframe]);
 
   const handlePageRenderSuccess = useCallback(() => {
     setIsPageRendering(false);
@@ -116,7 +115,10 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
     () => resolveMediaUrl(url, { withAuth: true }),
     [url],
   );
-  const pdfFile = useMemo(() => getReactPdfFileProp(url), [url]);
+  const pdfFile = useMemo(
+    () => (data ? { data: data.slice() } : null),
+    [data],
+  );
 
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-white">
@@ -238,7 +240,7 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
         ref={containerRef}
         className="relative flex-1 overflow-auto bg-slate-50"
       >
-        {error ? (
+        {mode === "error" ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-12">
             <AlertCircle className="w-10 h-10 text-red-400 mb-4" />
             <p className="text-sm font-bold text-slate-700 mb-1">
@@ -250,7 +252,9 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
           </div>
         ) : (
           <>
-            {(isDocLoading || (isPageRendering && containerWidth > 0)) && (
+            {(mode === "loading" ||
+              (mode === "pdfjs" && isPageRendering && containerWidth > 0) ||
+              (mode === "iframe" && !iframeLoaded)) && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-50 z-10">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 <p className="text-xs font-medium text-slate-400">
@@ -259,7 +263,7 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
               </div>
             )}
 
-            {containerWidth > 0 && (
+            {mode === "pdfjs" && containerWidth > 0 && pdfFile && (
               <div className="flex justify-center py-8 px-4">
                 <Document
                   file={pdfFile}
@@ -280,6 +284,15 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
                   />
                 </Document>
               </div>
+            )}
+
+            {mode === "iframe" && resolvedUrl && (
+              <iframe
+                src={`${resolvedUrl}#toolbar=0`}
+                title={title}
+                onLoad={() => setIframeLoaded(true)}
+                className="w-full h-full border-0 bg-white"
+              />
             )}
           </>
         )}

@@ -270,6 +270,9 @@ const LmsLearn = () => {
   const pendingSeatSecondsRef = useRef(0);
   const lastBlurViolationAtRef = useRef(0);
   const autosaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const mainContentRef = useRef<HTMLDivElement>(null);
+  const initializedExpandedCourseRef = useRef<string | null>(null);
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [autosaveStatus, setAutosaveStatus] = useState<Record<string, "saving" | "saved" | "error">>({});
   const [unitExamStatusData, setUnitExamStatusData] = useState<any>(null);
   const [quizResults, setQuizResults] = useState<
@@ -680,6 +683,44 @@ const LmsLearn = () => {
     }
   }, [activeLessonId, orderedModules]);
 
+  // Expand only the module containing the initially active lesson on load
+  useEffect(() => {
+    const courseKey = course?.id ?? id;
+    if (!courseKey || orderedModules.length === 0) return;
+    if (initializedExpandedCourseRef.current === String(courseKey)) return;
+
+    if (
+      requestedLessonId &&
+      flatLessons.length > 0 &&
+      appliedRequestedLessonRef.current !== requestedLessonId
+    ) {
+      return;
+    }
+    if (flatLessons.length > 0 && !activeLessonId) {
+      return;
+    }
+
+    const initialModule =
+      orderedModules.find((m) =>
+        m.lessons?.some((l) => String(l.id) === String(activeLessonId)),
+      ) ||
+      orderedModules.find((m) => String(m.id) === String(activeModuleId)) ||
+      orderedModules[0];
+
+    if (initialModule?.id) {
+      initializedExpandedCourseRef.current = String(courseKey);
+      setExpandedModules({ [String(initialModule.id)]: true });
+    }
+  }, [
+    course?.id,
+    id,
+    orderedModules,
+    flatLessons.length,
+    activeLessonId,
+    activeModuleId,
+    requestedLessonId,
+  ]);
+
   const currentModule =
     orderedModules.find(
       (m) => String(m.id) === String(activeModuleId),
@@ -1040,6 +1081,19 @@ const LmsLearn = () => {
     ? checkLessonCompleted(activeLessonId)
     : false;
 
+  const completedCourseLessonCount = flatLessons.filter((l) =>
+    checkLessonCompleted(l.id),
+  ).length;
+  const overallCourseProgress = Math.min(
+    100,
+    Math.max(
+      progress,
+      flatLessons.length > 0
+        ? Math.round((completedCourseLessonCount / flatLessons.length) * 100)
+        : 0,
+    ),
+  );
+
   const isLessonUnlocked = useCallback(
     (targetLessonId: number | string) => {
       if (isPrivilegedReviewer) return true;
@@ -1206,7 +1260,7 @@ const LmsLearn = () => {
               isOpen: true,
               title: isModuleEnd
                 ? "Module Mastered!"
-                : `Chapter ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`,
+                : `Lesson ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`,
               message: isModuleEnd
                 ? "Excellent progress, keep up the momentum!"
                 : `${activeLesson?.title || "Lesson"} · ${course?.title || "Course"}`,
@@ -1218,7 +1272,34 @@ const LmsLearn = () => {
     }
   };
 
+  const toggleModuleAccordion = useCallback((moduleId: string | number) => {
+    const key = String(moduleId);
+    setExpandedModules((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }, []);
+
+  const ensureModuleExpanded = useCallback((moduleId?: string | number | null) => {
+    if (moduleId === undefined || moduleId === null) return;
+    const key = String(moduleId);
+    setExpandedModules((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }, []);
+
+  const resolveTargetModuleId = useCallback(
+    (moduleId?: string | number | null, lessonId?: string | number | null) => {
+      if (moduleId !== undefined && moduleId !== null) return moduleId;
+      if (lessonId === undefined || lessonId === null) return null;
+      const parentMod = orderedModules.find((m) =>
+        m.lessons?.some((l) => String(l.id) === String(lessonId)),
+      );
+      return parentMod?.id ?? null;
+    },
+    [orderedModules],
+  );
+
   const handleNextItem = () => {
+    const previousModuleId = activeModuleId ?? currentModule?.id;
     let targetIndex = currentItemIndex;
     if (targetIndex === -1 && activeLessonId) {
       targetIndex = allItems.findIndex((item) => item.lessonId === activeLessonId);
@@ -1236,11 +1317,14 @@ const LmsLearn = () => {
         if (nItem.lessonId) {
           setActiveLessonId(nItem.lessonId);
         }
-        if (nItem.moduleId) {
-          setActiveModuleId(nItem.moduleId);
+        const targetModuleId = resolveTargetModuleId(nItem.moduleId, nItem.lessonId);
+        if (targetModuleId) {
+          setActiveModuleId(targetModuleId);
+          if (String(targetModuleId) !== String(previousModuleId)) {
+            ensureModuleExpanded(targetModuleId);
+          }
         }
-        const contentContainer = document.querySelector(".flex-1.overflow-y-auto");
-        contentContainer?.scrollTo({ top: 0, behavior: "smooth" });
+        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
     }
@@ -1258,12 +1342,18 @@ const LmsLearn = () => {
         if (lessonItems.length > 0) {
           setActiveItemId(lessonItems[0].id);
           setActiveItemType(lessonItems[0].itemType);
-          if (lessonItems[0].moduleId) {
-            setActiveModuleId(lessonItems[0].moduleId);
+        } else {
+          setActiveItemId(null);
+          setActiveItemType("reading");
+        }
+        const targetModuleId = resolveTargetModuleId(lessonItems[0]?.moduleId, nLesson.id);
+        if (targetModuleId) {
+          setActiveModuleId(targetModuleId);
+          if (String(targetModuleId) !== String(previousModuleId)) {
+            ensureModuleExpanded(targetModuleId);
           }
         }
-        const contentContainer = document.querySelector(".flex-1.overflow-y-auto");
-        contentContainer?.scrollTo({ top: 0, behavior: "smooth" });
+        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
     }
@@ -1283,6 +1373,7 @@ const LmsLearn = () => {
   };
 
   const handlePrevItem = () => {
+    const previousModuleId = activeModuleId ?? currentModule?.id;
     let targetIndex = currentItemIndex;
     if (targetIndex === -1 && activeLessonId) {
       targetIndex = allItems.findIndex((item) => item.lessonId === activeLessonId);
@@ -1296,11 +1387,14 @@ const LmsLearn = () => {
         if (pItem.lessonId) {
           setActiveLessonId(pItem.lessonId);
         }
-        if (pItem.moduleId) {
-          setActiveModuleId(pItem.moduleId);
+        const targetModuleId = resolveTargetModuleId(pItem.moduleId, pItem.lessonId);
+        if (targetModuleId) {
+          setActiveModuleId(targetModuleId);
+          if (String(targetModuleId) !== String(previousModuleId)) {
+            ensureModuleExpanded(targetModuleId);
+          }
         }
-        const contentContainer = document.querySelector(".flex-1.overflow-y-auto");
-        contentContainer?.scrollTo({ top: 0, behavior: "smooth" });
+        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
     }
@@ -1314,12 +1408,21 @@ const LmsLearn = () => {
           const lastItem = lessonItems[lessonItems.length - 1];
           setActiveItemId(lastItem.id);
           setActiveItemType(lastItem.itemType);
-          if (lastItem.moduleId) {
-            setActiveModuleId(lastItem.moduleId);
+        } else {
+          setActiveItemId(null);
+          setActiveItemType("reading");
+        }
+        const targetModuleId = resolveTargetModuleId(
+          lessonItems[lessonItems.length - 1]?.moduleId,
+          pLesson.id,
+        );
+        if (targetModuleId) {
+          setActiveModuleId(targetModuleId);
+          if (String(targetModuleId) !== String(previousModuleId)) {
+            ensureModuleExpanded(targetModuleId);
           }
         }
-        const contentContainer = document.querySelector(".flex-1.overflow-y-auto");
-        contentContainer?.scrollTo({ top: 0, behavior: "smooth" });
+        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       }
     }
   };
@@ -1360,38 +1463,42 @@ const LmsLearn = () => {
   };
 
   const renderRequiredReadings = (
-    wrapperClassName = "bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3",
+    wrapperClassName = "bg-white rounded-2xl p-5 sm:p-6 lg:p-7 border border-slate-200/80 shadow-xs space-y-3",
   ) => {
     if (!Array.isArray(lessonReadings) || lessonReadings.length === 0) {
       return null;
     }
     return (
       <div className={wrapperClassName}>
-        <h3 className="text-sm font-heading font-bold text-slate-900 flex items-center gap-2 m-0">
-          <BookOpen className="w-4 h-4 text-[#0A65A0]" />
+        <h3 className="text-sm sm:text-base lg:text-lg font-heading font-bold text-slate-900 flex items-center gap-2 m-0">
+          <BookOpen className="w-4 h-4 lg:w-5 lg:h-5 text-[#0A65A0]" />
           Required Textbook Readings
         </h3>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {lessonReadings.map((reading: any) => (
             <div
               key={reading.id}
-              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              className="p-3.5 lg:p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm lg:text-base flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             >
-              <div>
+              <div className="min-w-0">
                 <span className="font-semibold text-slate-900 block">
                   {reading.textbook?.title || "Course Textbook"}
                   {reading.textbook?.edition
                     ? ` (${reading.textbook.edition})`
                     : ""}
                 </span>
-                <span className="text-slate-600">{reading.chapters}</span>
+                {reading.chapters && (
+                  <span className="text-slate-600 text-xs lg:text-sm">{reading.chapters}</span>
+                )}
               </div>
-              <Badge
-                variant="outline"
-                className="text-[10px] font-semibold bg-white shrink-0 text-slate-700"
-              >
-                {reading.pageRange}
-              </Badge>
+              {reading.pageRange && (
+                <Badge
+                  variant="outline"
+                  className="text-[11px] lg:text-xs font-semibold bg-white shrink-0 text-slate-700 self-start sm:self-auto"
+                >
+                  {reading.pageRange}
+                </Badge>
+              )}
             </div>
           ))}
         </div>
@@ -1437,51 +1544,86 @@ const LmsLearn = () => {
     return [];
   };
 
-  // Discipline theme color helper (V1 & V2 colored badges)
-  const disciplineTheme = useMemo(() => {
-    const cat = (course?.category || "").toLowerCase();
-    const title = (course?.title || "").toLowerCase();
-    if (
-      cat.includes("health") ||
-      cat.includes("nurs") ||
-      title.includes("nursing") ||
-      title.includes("cna")
-    ) {
-      return {
-        name: "Health",
-        pillClass: "bg-rose-50 text-[#F43F5E] border-rose-200",
-      };
-    }
-    if (
-      cat.includes("tech") ||
-      cat.includes("cad") ||
-      cat.includes("stem") ||
-      title.includes("autocad")
-    ) {
-      return {
-        name: "Technology",
-        pillClass: "bg-blue-50 text-[#0A65A0] border-blue-200",
-      };
-    }
-    if (cat.includes("business") || cat.includes("manage")) {
-      return {
-        name: "Business",
-        pillClass: "bg-emerald-50 text-[#10B981] border-emerald-200",
-      };
-    }
-    return {
-      name: "Health",
-      pillClass: "bg-rose-50 text-[#F43F5E] border-rose-200",
-    };
-  }, [course?.category, course?.title]);
+  const formatModuleHeaderParts = (
+    mod: any,
+    fallbackIndex?: number,
+    includeFallbackUnit = false,
+  ) => {
+    const rawTitle = (mod?.title || "").trim();
+    const hasUnitNum = mod?.unitNumber !== undefined && mod?.unitNumber !== null;
+    const unitNum = hasUnitNum ? Number(mod.unitNumber) : null;
+    const unitLabel =
+      isHealth && unitNum !== null
+        ? unitNum === 0
+          ? "MODULE 0"
+          : `UNIT ${unitNum}`
+        : includeFallbackUnit && fallbackIndex !== undefined && fallbackIndex >= 0
+          ? `UNIT ${fallbackIndex + 1}`
+          : null;
 
-  // Reusable Split Hero Box (Navy media banner + light blue learning objective)
+    let cleanTitle = rawTitle;
+    if (cleanTitle) {
+      const match = cleanTitle.match(
+        /^(?:module|mod|unit)\s*(\d+)\s*[:.\-–—·]*\s*(.*)$/i,
+      );
+      if (match) {
+        const titleNum = Number(match[1]);
+        const remainder = (match[2] || "").trim();
+        if (unitNum !== null ? titleNum === unitNum : Boolean(unitLabel)) {
+          cleanTitle = remainder;
+        }
+      }
+    }
+
+    return {
+      unitLabel,
+      title: cleanTitle || (!unitLabel ? "Module" : ""),
+    };
+  };
+
+  const normalizeComparableTitle = (value?: string | null) =>
+    (value || "")
+      .trim()
+      .replace(/^\d+(?:[-.]\d+)*\s*[:.\-–—·]*\s+/, "")
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+
+  const areTitlesRedundant = (a?: string | null, b?: string | null) => {
+    if (!a || !b) return false;
+    const normA = normalizeComparableTitle(a);
+    const normB = normalizeComparableTitle(b);
+    if (!normA || !normB) return false;
+    return normA === normB || normA.includes(normB) || normB.includes(normA);
+  };
+
+  const formatLessonDisplayTitle = (lesson: any, index: number) => {
+    const raw = (lesson?.title || "").trim();
+    if (!raw) return `Lesson ${index >= 0 ? index + 1 : 1}`;
+    if (/^\d+(?:[-.]\d+)?\b/.test(raw)) return raw;
+    return `Lesson ${index >= 0 ? index + 1 : 1} · ${raw}`;
+  };
+
+  // Reusable Split Hero Box (Navy media banner + optional learning objective)
   const renderHeroObjectiveBox = (title?: string, description?: string) => {
     const isCompleted = isLessonCompleted || isContentCompleted(activeItem?.id);
+    const estimatedHours = Number((activeLesson as any)?.estimatedHours || 0);
+    const objectiveText =
+      description ||
+      (activeLesson as any)?.description ||
+      (activeLesson as any)?.mappedCompetency ||
+      (currentModule as any)?.description ||
+      "";
+    const resolvedHeroTitle = title || activeLesson?.title || activeItem?.title || "Lesson";
+
     return (
       <div className="w-full rounded-2xl overflow-hidden shadow-xs border border-slate-200/80 bg-white grid grid-cols-1 lg:grid-cols-12 mb-6">
-        {/* Left half: Deep navy media banner (7 cols) */}
-        <div className="lg:col-span-7 bg-[#0B2545] p-6 sm:p-7 flex flex-col justify-between text-white min-h-[190px] relative overflow-hidden">
+        {/* Left half: Deep navy media banner */}
+        <div
+          className={cn(
+            "bg-[#0B2545] p-6 sm:p-7 lg:p-8 flex flex-col justify-between text-white min-h-[170px] lg:min-h-[195px] relative overflow-hidden",
+            objectiveText ? "lg:col-span-7" : "lg:col-span-12",
+          )}
+        >
           <div className="absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-blue-500/10 pointer-events-none blur-2xl" />
 
           <div className="relative z-10 flex items-start justify-between">
@@ -1491,54 +1633,46 @@ const LmsLearn = () => {
                 if (activeItemType === "reading") {
                   const el = document.getElementById("reading-content-card");
                   el?.scrollIntoView({ behavior: "smooth" });
+                } else if (activeItemType === "video") {
+                  const el = document.getElementById("video-content-card");
+                  el?.scrollIntoView({ behavior: "smooth" });
                 }
               }}
-              className="w-12 h-12 rounded-full bg-[#F16A1C] hover:bg-[#D75812] flex items-center justify-center text-white shadow-lg transition-all cursor-pointer group"
-              aria-label="Play lesson"
+              className="w-11 h-11 lg:w-12 lg:h-12 rounded-full bg-[#F16A1C] hover:bg-[#D75812] flex items-center justify-center text-white shadow-lg transition-all cursor-pointer group"
+              aria-label="Scroll to lesson content"
             >
               <Play className="w-5 h-5 fill-white ml-0.5 group-hover:scale-110 transition-transform" />
             </button>
 
             {isCompleted && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-semibold backdrop-blur-xs">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Completed
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs lg:text-sm font-semibold backdrop-blur-xs">
+                <CheckCircle2 className="w-3.5 h-3.5 lg:w-4 lg:h-4" /> Completed
               </span>
             )}
           </div>
 
           <div className="relative z-10 mt-6">
-            <span className="text-[11px] font-bold tracking-wider text-slate-300 uppercase block">
-              LESSON {currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} · 12 MIN
+            <span className="text-[11px] lg:text-xs font-bold tracking-wider text-slate-300 uppercase block">
+              LESSON {currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1}
+              {estimatedHours > 0 ? ` · ${estimatedHours}H` : ""}
             </span>
-            <h2 className="text-xl sm:text-2xl font-bold font-heading text-white tracking-tight mt-1 m-0">
-              {title || activeItem?.title || activeLesson?.title || "Chapter 1"}
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-semibold font-heading text-white tracking-tight mt-1.5 m-0">
+              {resolvedHeroTitle}
             </h2>
-            <div className="w-full h-1.5 bg-slate-800 rounded-full mt-3 overflow-hidden flex">
-              <div
-                className="h-full bg-[#F16A1C] rounded-full transition-all duration-500"
-                style={{
-                  width: isLessonCompleted
-                    ? "100%"
-                    : isContentCompleted(activeItem?.id)
-                      ? "75%"
-                      : "25%",
-                }}
-              />
-            </div>
           </div>
         </div>
 
-        {/* Right half: Learning Objective banner (5 cols) */}
-        <div className="lg:col-span-5 bg-[#EBF3FA] p-6 sm:p-7 flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-blue-100/80">
-          <span className="text-[11px] font-bold text-[#0A65A0] tracking-wider uppercase mb-2 flex items-center gap-1.5">
-            LEARNING OBJECTIVE
-          </span>
-          <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed m-0">
-            {description ||
-              (activeLesson as any)?.description ||
-              "Understand key roles and responsibilities of nursing assistants in long-term care settings, maintaining resident dignity and state compliance standards."}
-          </p>
-        </div>
+        {/* Right half: Learning Objective banner (only when real objective data exists) */}
+        {objectiveText && (
+          <div className="lg:col-span-5 bg-[#EBF3FA] p-6 sm:p-7 lg:p-8 flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-blue-100/80">
+            <span className="text-[11px] lg:text-xs font-bold text-[#0A65A0] tracking-wider uppercase mb-2 flex items-center gap-1.5">
+              LEARNING OBJECTIVE
+            </span>
+            <p className="text-xs sm:text-sm lg:text-base font-medium text-slate-800 leading-relaxed m-0">
+              {objectiveText}
+            </p>
+          </div>
+        )}
       </div>
     );
   };
@@ -1546,14 +1680,14 @@ const LmsLearn = () => {
   // ── Loading ───────────────────────────────────────────────────────────────
   if (isLoading || isReportLoading) {
     return (
-      <div className="min-h-screen bg-[#F2F5FB] flex h-screen">
-        <div className="w-72 sm:w-80 h-full bg-white border-r border-[#E1E7F1] p-5 flex flex-col gap-3">
+      <div className="min-h-screen bg-[#F2F5FB] flex h-[100dvh]">
+        <div className="hidden lg:flex w-84 xl:w-96 h-full bg-white border-r border-[#E1E7F1] p-5 flex-col gap-3">
           <Skeleton className="h-8 w-36 mb-2" />
           {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-10 w-full rounded-xl" />
           ))}
         </div>
-        <div className="flex-1 p-8 space-y-6">
+        <div className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
           <Skeleton className="h-[220px] w-full rounded-2xl" />
           <Skeleton className="h-8 w-2/3 rounded-xl" />
           <Skeleton className="h-44 w-full rounded-2xl" />
@@ -1564,14 +1698,14 @@ const LmsLearn = () => {
 
   if (!course) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F2F5FB] p-6">
-        <h2 className="text-2xl font-heading font-bold text-slate-900 mb-2">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F2F5FB] p-6 text-center">
+        <h2 className="text-2xl lg:text-3xl font-heading font-bold text-slate-900 mb-2">
           Course not found
         </h2>
-        <p className="text-slate-500 mb-6 text-center max-w-md">
-          We couldn't find the course you're looking for.
+        <p className="text-sm lg:text-base text-slate-500 mb-6 max-w-md">
+          We couldn&apos;t find the course you&apos;re looking for.
         </p>
-        <Button onClick={() => navigate("/dashboard")} className="rounded-xl bg-[#0A65A0] text-white">
+        <Button onClick={() => navigate("/dashboard")} className="rounded-xl h-11 px-6 bg-[#0A65A0] text-white text-sm lg:text-base font-semibold">
           Return to My Learning
         </Button>
       </div>
@@ -1584,18 +1718,18 @@ const LmsLearn = () => {
         <div className="w-20 h-20 bg-amber-50 rounded-2xl flex items-center justify-center mb-6 border border-amber-200 shadow-xs">
           <Lock className="w-10 h-10 text-amber-500" />
         </div>
-        <h2 className="text-2xl sm:text-3xl font-heading font-bold text-slate-900 mb-2 tracking-tight">
+        <h2 className="text-2xl sm:text-3xl lg:text-4xl font-heading font-bold text-slate-900 mb-2 tracking-tight">
           Access Restricted
         </h2>
-        <p className="text-slate-500 mb-8 max-w-md leading-relaxed text-sm">
+        <p className="text-slate-500 mb-8 max-w-md leading-relaxed text-sm lg:text-base">
           {enrollment?.status === "PENDING"
             ? "Your enrollment is pending. Payment or approval may be required."
             : "You are not enrolled in this course. Enroll to get access."}
         </p>
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
           <Button
             onClick={() => navigate(`/courses/${id}`)}
-            className="rounded-xl h-11 px-6 bg-[#0A65A0] hover:bg-[#084B78] text-white font-semibold text-sm"
+            className="rounded-xl h-11 px-6 bg-[#0A65A0] hover:bg-[#084B78] text-white font-semibold text-sm lg:text-base"
           >
             {enrollment?.status === "PENDING"
               ? "View Enrollment Status"
@@ -1604,7 +1738,7 @@ const LmsLearn = () => {
           <Button
             variant="outline"
             onClick={() => navigate("/dashboard")}
-            className="rounded-xl h-11 px-6 font-semibold text-sm border-slate-200"
+            className="rounded-xl h-11 px-6 font-semibold text-sm lg:text-base border-slate-200"
           >
             Back to Dashboard
           </Button>
@@ -1622,22 +1756,22 @@ const LmsLearn = () => {
       isModuleUnitOneOrHigher(currentModule, currentModuleIndex)
     ) {
       return (
-        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-8 text-center space-y-5 max-w-2xl mx-auto my-6">
+        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-5 sm:p-8 text-center space-y-5 max-w-2xl mx-auto my-6">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
-            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] lg:text-xs font-bold uppercase tracking-wider">
               WABON Compliance Gate
             </Badge>
-            <h3 className="text-lg font-heading font-bold text-slate-900 m-0">
+            <h3 className="text-lg lg:text-xl font-heading font-bold text-slate-900 m-0">
               Complete Orientation &amp; Enrollment Agreement to Unlock Unit 1+
             </h3>
-            <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+            <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-md mx-auto leading-relaxed">
               Module 0 remains accessible, while Units 1–9 require both your Orientation Checklist and signed Enrollment Agreement.
             </p>
           </div>
-          <div className="max-w-sm mx-auto rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5">
+          <div className="max-w-sm mx-auto rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs lg:text-sm space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-slate-600">Orientation Checklist</span>
               <span className={isOrientationComplete ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
@@ -1659,7 +1793,7 @@ const LmsLearn = () => {
                     `/orientation?cohortId=${cohortId}&redirect=${encodeURIComponent(`/learn/${course.id}`)}`,
                   )
                 }
-                className="bg-[#0A65A0] hover:bg-[#084B78] text-white text-xs font-semibold rounded-xl h-9 px-4"
+                className="bg-[#0A65A0] hover:bg-[#084B78] text-white text-xs lg:text-sm font-semibold rounded-xl h-9 lg:h-10 px-4"
               >
                 Go to Orientation
               </Button>
@@ -1668,7 +1802,7 @@ const LmsLearn = () => {
               <Button
                 variant="outline"
                 onClick={() => navigate(`/admissions?cohortId=${cohortId}`)}
-                className="border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-semibold rounded-xl h-9 px-4"
+                className="border-amber-300 text-amber-800 hover:bg-amber-50 text-xs lg:text-sm font-semibold rounded-xl h-9 lg:h-10 px-4"
               >
                 Sign Agreement
               </Button>
@@ -1686,18 +1820,18 @@ const LmsLearn = () => {
       isContentLockedUntilSubmitted(activeItem, activeLessonId)
     ) {
       return (
-        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-8 text-center space-y-4 max-w-2xl mx-auto my-6">
+        <div className="rounded-2xl bg-white border border-amber-200 shadow-xs p-5 sm:p-8 text-center space-y-4 max-w-2xl mx-auto my-6">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
-          <div className="space-y-1">
-            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-bold uppercase">
+          <div className="space-y-1.5">
+            <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] lg:text-xs font-bold uppercase">
               Answer Key Locked
             </Badge>
-            <h3 className="text-base font-heading font-bold text-slate-900 m-0">
+            <h3 className="text-base lg:text-lg font-heading font-bold text-slate-900 m-0">
               {activeItem.title}
             </h3>
-            <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+            <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-md mx-auto leading-relaxed">
               Submit this lesson&apos;s activity or quiz first to unlock the KEY answer video and solution walkthrough.
             </p>
           </div>
@@ -1719,29 +1853,31 @@ const LmsLearn = () => {
       return (
         <div className="space-y-6 pb-20">
           {/* Quiz summary card */}
-          <div className="rounded-2xl bg-white border border-slate-200/80 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-center gap-3.5">
+          <div className="rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 lg:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+            <div className="flex items-start sm:items-center gap-3.5">
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-purple-50 text-[#8B5CF6] border border-purple-200/80 shrink-0">
                 <HelpCircle size={24} />
               </div>
-              <div>
-                <span className="text-[10px] font-bold tracking-wider uppercase text-[#8B5CF6] bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+              <div className="min-w-0">
+                <span className="text-[10px] lg:text-xs font-bold tracking-wider uppercase text-[#8B5CF6] bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                   Assessment
                 </span>
-                <h3 className="text-base font-bold text-slate-900 font-heading m-0 mt-1">
+                <h3 className="text-base sm:text-lg lg:text-xl font-bold text-slate-900 font-heading m-0 mt-1">
                   {activeItem?.title || "Lesson Assessment"}
                 </h3>
                 {quizSubmitted ? (
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs font-semibold text-emerald-600">
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    <span className="text-xs sm:text-sm lg:text-base font-semibold text-emerald-600">
                       Score: {quizScore} / {exercisesList.length}
                     </span>
-                    <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px] px-2 py-0.5">
-                      {Math.round((quizScore / exercisesList.length) * 100)}%
+                    <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px] lg:text-xs px-2 py-0.5">
+                      {exercisesList.length > 0
+                        ? `${Math.round((quizScore / exercisesList.length) * 100)}%`
+                        : "0%"}
                     </Badge>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500 font-medium mt-1 m-0">
+                  <p className="text-xs sm:text-sm lg:text-base text-slate-500 font-medium mt-1 m-0">
                     {exercisesList.length} Questions · Answer all questions to submit.
                   </p>
                 )}
@@ -1751,19 +1887,19 @@ const LmsLearn = () => {
             {/* Monitored Security Status indicators */}
             {!quizSubmitted && isExamAttested && (
               <div className="flex items-center flex-wrap gap-2">
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs lg:text-sm font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                   <span>Monitored</span>
                 </div>
                 {tabSwitchViolations > 0 && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-semibold animate-pulse">
-                    <AlertTriangle className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs lg:text-sm font-semibold animate-pulse">
+                    <AlertTriangle className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                     <span>{tabSwitchViolations} Warning(s)</span>
                   </div>
                 )}
                 {timeRemainingSeconds !== null && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-mono font-semibold">
-                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs lg:text-sm font-mono font-semibold">
+                    <Clock className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-slate-500" />
                     <span>
                       {Math.floor(timeRemainingSeconds / 60)}:
                       {String(timeRemainingSeconds % 60).padStart(2, "0")}
@@ -1778,7 +1914,7 @@ const LmsLearn = () => {
           {isHealth && currentUnitExamStatus && !quizSubmitted && (
             <div
               className={cn(
-                "rounded-xl border p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+                "rounded-xl border p-4 text-xs sm:text-sm lg:text-base flex flex-col sm:flex-row sm:items-center justify-between gap-3",
                 isUnitExamBlockedBySecurity
                   ? "bg-rose-50 border-rose-200 text-rose-900"
                   : "bg-blue-50/70 border-blue-200 text-blue-900",
@@ -1786,9 +1922,9 @@ const LmsLearn = () => {
             >
               <div className="flex items-start gap-2.5">
                 {isUnitExamBlockedBySecurity ? (
-                  <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <Lock className="w-4 h-4 lg:w-5 lg:h-5 text-rose-600 shrink-0 mt-0.5" />
                 ) : (
-                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 lg:w-5 lg:h-5 text-blue-600 shrink-0 mt-0.5" />
                 )}
                 <div>
                   <span className="font-bold block">
@@ -1796,7 +1932,7 @@ const LmsLearn = () => {
                       ? "Unit Exam Pre-Check Blocked"
                       : "WABON Pre-Quiz Security Check Passed"}
                   </span>
-                  <span className="text-[11px]">
+                  <span className="text-[11px] sm:text-xs lg:text-sm">
                     {currentUnitExamStatus.blockedReason ||
                       currentUnitExamStatus.message ||
                       (isUnitExamBlockedBySecurity
@@ -1806,7 +1942,7 @@ const LmsLearn = () => {
                 </div>
               </div>
               {currentUnitExamStatus.attemptsUsed !== undefined && (
-                <Badge variant="outline" className="bg-white text-[10px] font-semibold shrink-0">
+                <Badge variant="outline" className="bg-white text-[11px] lg:text-xs font-semibold shrink-0 self-start sm:self-auto">
                   Attempts: {currentUnitExamStatus.attemptsUsed}
                   {currentUnitExamStatus.maxAttempts
                     ? ` / ${currentUnitExamStatus.maxAttempts}`
@@ -1818,12 +1954,12 @@ const LmsLearn = () => {
 
           {/* Student Identity Verification Gate */}
           {isUnitExamBlockedBySecurity ? (
-            <div className="rounded-2xl bg-white border border-rose-200 p-8 text-center space-y-3 shadow-xs">
+            <div className="rounded-2xl bg-white border border-rose-200 p-6 sm:p-8 text-center space-y-3 shadow-xs">
               <Lock className="w-8 h-8 text-rose-500 mx-auto" />
-              <h4 className="text-sm font-bold text-slate-900 m-0">
+              <h4 className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 m-0">
                 Quiz Locked by Unit Exam Security
               </h4>
-              <p className="text-xs text-slate-600 max-w-md mx-auto">
+              <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-md mx-auto">
                 {currentUnitExamStatus?.blockedReason ||
                   "You cannot begin this unit assessment right now. Please contact your instructor if you need a reset."}
               </p>
@@ -1862,13 +1998,13 @@ const LmsLearn = () => {
             <>
               {/* First-Week Attendance Gate Notice */}
               {exercisesList.some((ex: any) => ex.isWeekOneAttendanceGate) && (
-                <div className="p-4 rounded-xl bg-emerald-50/90 border border-emerald-200/90 text-emerald-900 text-xs flex items-center gap-3 shadow-xs">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div className="p-4 rounded-xl bg-emerald-50/90 border border-emerald-200/90 text-emerald-900 text-xs sm:text-sm lg:text-base flex items-start sm:items-center gap-3 shadow-xs">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
                   <div>
                     <span className="font-semibold block text-emerald-950">
                       First-Week Academic Attendance Verification Gate
                     </span>
-                    <span className="text-[11px] text-emerald-800">
+                    <span className="text-[11px] sm:text-xs lg:text-sm text-emerald-800">
                       Submitting this designated exercise confirms your active academic engagement and automatically verifies your present attendance on the cohort enrollment census.
                     </span>
                   </div>
@@ -1881,7 +2017,7 @@ const LmsLearn = () => {
                 return (
                   <div
                     key={exercise.id}
-                    className="rounded-2xl bg-white border border-slate-200/80 shadow-xs p-6 select-none space-y-4"
+                    className="rounded-2xl bg-white border border-slate-200/80 shadow-xs p-4 sm:p-6 lg:p-7 select-none space-y-4"
                     onCopy={(e) => {
                       if (!quizSubmitted) {
                         e.preventDefault();
@@ -1890,23 +2026,23 @@ const LmsLearn = () => {
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wider bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-md">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] lg:text-xs font-bold text-purple-700 uppercase tracking-wider bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-md">
                           Question {index + 1}
                         </span>
                         {exercise.isWeekOneAttendanceGate && (
-                          <Badge className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px] font-medium">
+                          <Badge className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px] lg:text-xs font-medium">
                             Week 1 Attendance Gate
                           </Badge>
                         )}
                       </div>
                       {exercise.rubric && (
-                        <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-medium">
+                        <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] lg:text-xs font-medium">
                           Rubric Assessed ({exercise.points} pts)
                         </Badge>
                       )}
                     </div>
-                    <div className="text-sm font-bold text-slate-900 leading-snug font-heading">
+                    <div className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 leading-snug font-heading">
                       {exercise.question}
                     </div>
 
@@ -1918,22 +2054,22 @@ const LmsLearn = () => {
 
                     {isMaslowExercise(exercise) ? (
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-[11px] font-semibold text-[#0A65A0] uppercase tracking-wider">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <label className="text-[11px] lg:text-xs font-semibold text-[#0A65A0] uppercase tracking-wider">
                             Maslow&apos;s Hierarchy of Needs · 5-Level Pyramid Response
                           </label>
                           {autosaveStatus[exercise.id] === "saving" && (
-                            <span className="text-[11px] text-slate-500 font-medium">
+                            <span className="text-[11px] lg:text-xs text-slate-500 font-medium">
                               Saving draft...
                             </span>
                           )}
                           {autosaveStatus[exercise.id] === "saved" && (
-                            <span className="text-[11px] text-emerald-600 font-semibold">
+                            <span className="text-[11px] lg:text-xs text-emerald-600 font-semibold">
                               Autosaved
                             </span>
                           )}
                           {autosaveStatus[exercise.id] === "error" && (
-                            <span className="text-[11px] text-rose-600 font-medium">
+                            <span className="text-[11px] lg:text-xs text-rose-600 font-medium">
                               Autosave failed
                             </span>
                           )}
@@ -1946,13 +2082,13 @@ const LmsLearn = () => {
                             return (
                               <div
                                 key={lvl.key}
-                                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-1.5"
+                                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 lg:p-4 space-y-1.5"
                               >
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                                  <span className="text-xs font-bold text-slate-800">
+                                  <span className="text-xs sm:text-sm lg:text-base font-bold text-slate-800">
                                     {lvl.label}
                                   </span>
-                                  <span className="text-[11px] text-slate-500">
+                                  <span className="text-[11px] lg:text-xs text-slate-500">
                                     {lvl.hint}
                                   </span>
                                 </div>
@@ -1967,7 +2103,7 @@ const LmsLearn = () => {
                                     )
                                   }
                                   placeholder={`Identify resident needs and CNA actions for ${lvl.label}...`}
-                                  className="w-full min-h-[68px] text-xs bg-white rounded-lg border border-slate-200 p-2.5 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                  className="w-full min-h-[72px] text-xs sm:text-sm lg:text-base bg-white rounded-lg border border-slate-200 p-2.5 lg:p-3 resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 />
                               </div>
                             );
@@ -1976,15 +2112,19 @@ const LmsLearn = () => {
                       </div>
                     ) : options.length === 0 ? (
                       <div className="space-y-2">
-                        <label className="text-[11px] font-medium text-slate-500 uppercase tracking-wider block">
-                          Your Clinical Response
+                        <label className="text-[11px] lg:text-xs font-medium text-slate-500 uppercase tracking-wider block">
+                          {isHealth ? "Your Clinical Response" : "Your Response"}
                         </label>
                         <textarea
                           value={selectedAnswers[exercise.id] || ""}
                           disabled={quizSubmitted}
                           onChange={(e) => handleOptionSelect(exercise.id, e.target.value)}
-                          placeholder="Type your response with clinical rationales and evidence..."
-                          className="w-full min-h-[90px] text-xs bg-white rounded-xl border border-slate-200 p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder={
+                            isHealth
+                              ? "Type your response with clinical rationales and evidence..."
+                              : "Type your response..."
+                          }
+                          className="w-full min-h-[96px] text-xs sm:text-sm lg:text-base bg-white rounded-xl border border-slate-200 p-3 lg:p-3.5 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
                     ) : (
@@ -1993,7 +2133,7 @@ const LmsLearn = () => {
                         onValueChange={(v) =>
                           !quizSubmitted && handleOptionSelect(exercise.id, v)
                         }
-                        className="flex flex-col gap-2.5"
+                        className="flex flex-col gap-2.5 lg:gap-3"
                         disabled={quizSubmitted}
                       >
                         {options.map((option, idx) => {
@@ -2046,7 +2186,7 @@ const LmsLearn = () => {
                               key={idx}
                               htmlFor={`q${exercise.id}-o${idx}`}
                               className={cn(
-                                "flex items-center gap-3 rounded-xl border p-3.5 transition-all duration-150 text-xs sm:text-sm font-medium",
+                                "flex items-center gap-3 rounded-xl border p-3.5 lg:p-4 transition-all duration-150 text-xs sm:text-sm lg:text-base font-medium",
                                 !quizSubmitted
                                   ? "cursor-pointer"
                                   : "cursor-default",
@@ -2058,7 +2198,7 @@ const LmsLearn = () => {
                                   value={option}
                                   id={`q${exercise.id}-o${idx}`}
                                   className={cn(
-                                    "transition-colors",
+                                    "transition-colors shrink-0",
                                     isSelected
                                       ? "text-[#0A65A0] border-[#0A65A0]"
                                       : "",
@@ -2204,7 +2344,7 @@ const LmsLearn = () => {
                       })();
                     }}
                     disabled={submitExerciseMutation.isPending}
-                    className="h-11 px-8 rounded-xl bg-[#F16A1C] hover:bg-[#D75812] text-white font-semibold text-xs sm:text-sm shadow-sm"
+                    className="h-11 lg:h-12 px-8 rounded-xl bg-[#F16A1C] hover:bg-[#D75812] text-white font-semibold text-sm lg:text-base shadow-sm w-full sm:w-auto"
                   >
                     Submit Quiz
                   </Button>
@@ -2223,23 +2363,23 @@ const LmsLearn = () => {
       return (
         <div className="space-y-6 pb-20">
           {renderHeroObjectiveBox(activeLesson.title, (activeLesson as any)?.description)}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 shadow-xs space-y-4">
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 lg:p-7 shadow-xs space-y-4">
+            <p className="text-xs sm:text-sm lg:text-base text-slate-600 leading-relaxed">
               {(activeLesson as any)?.description ||
                 "No video or reading attachments have been added to this lesson yet."}
             </p>
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
               {isDone ? (
-                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs sm:text-sm lg:text-base">
+                  <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" />
                   <span>Lesson completed</span>
                 </div>
               ) : (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs sm:text-sm lg:text-base text-slate-500">
                   Review this step and mark it complete when finished.
                 </span>
               )}
-              {!isDone && (
+              {!isDone && !isReadOnlyPreview && (
                 <Button
                   size="sm"
                   disabled={markCompleteMutation.isPending}
@@ -2262,9 +2402,9 @@ const LmsLearn = () => {
                       },
                     );
                   }}
-                  className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs"
+                  className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs w-full sm:w-auto"
                 >
-                  <Check className="w-3.5 h-3.5" /> Mark as Completed
+                  <Check className="w-4 h-4" /> Mark as Completed
                 </Button>
               )}
             </div>
@@ -2275,13 +2415,14 @@ const LmsLearn = () => {
 
     // ── Video ─────────────────────────────────────────────────────────────
     if (activeItemType === "video") {
+      const videoNotesHtml = activeItem?.content || (activeItem as any)?.body || "";
       return (
         <div className="space-y-6 pb-20">
-          {renderHeroObjectiveBox(activeItem?.title || activeLesson?.title, (activeLesson as any)?.description)}
+          {renderHeroObjectiveBox(activeLesson?.title || activeItem?.title, (activeLesson as any)?.description)}
 
           {/* Video Player Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 shadow-xs">
-            <div className="relative w-full aspect-video bg-slate-950 rounded-xl overflow-hidden shadow-sm mb-6">
+          <div id="video-content-card" className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 lg:p-7 shadow-xs">
+            <div className="relative w-full aspect-video bg-slate-950 rounded-xl overflow-hidden shadow-sm mb-5 sm:mb-6">
               {isYouTube((activeItem as any)?.url) ? (
                 <iframe
                   className="absolute inset-0 w-full h-full border-0 z-10"
@@ -2314,15 +2455,15 @@ const LmsLearn = () => {
             </div>
 
             {/* Video completion action bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl mb-5 sm:mb-6">
               <div className="flex items-center gap-2 flex-wrap">
                 {isContentCompleted(activeItem?.id) ? (
-                  <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs sm:text-sm lg:text-base">
+                    <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" />
                     <span>Video completed</span>
                   </div>
                 ) : (
-                  <span className="text-xs text-slate-500 font-medium">
+                  <span className="text-xs sm:text-sm lg:text-base text-slate-500 font-medium">
                     {isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30
                       ? `Active focus required: ${activeLessonSeconds}s / 30s minimum before completion.`
                       : watchedVideos.has(activeItem?.id) || isPrivilegedReviewer
@@ -2331,12 +2472,12 @@ const LmsLearn = () => {
                   </span>
                 )}
                 {isHealth && (activeItem as any)?.isDownloadable === false && (
-                  <Badge variant="outline" className="text-[10px] bg-white text-slate-500">
+                  <Badge variant="outline" className="text-[10px] lg:text-xs bg-white text-slate-500">
                     Download Disabled
                   </Badge>
                 )}
               </div>
-              {!isContentCompleted(activeItem?.id) && (
+              {!isContentCompleted(activeItem?.id) && !isReadOnlyPreview && (
                 <Button
                   size="sm"
                   onClick={() => handleMarkContentComplete(activeItem)}
@@ -2345,48 +2486,40 @@ const LmsLearn = () => {
                     (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer) ||
                     (isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30)
                   }
-                  className="h-8 text-xs font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0"
                 >
-                  <Check className="w-3.5 h-3.5" /> Mark as Completed
+                  <Check className="w-4 h-4" /> Mark as Completed
                 </Button>
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200/70 p-6 bg-white space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 font-heading m-0">
-                About this lesson
-              </h3>
-              <div className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium prose max-w-none">
-                {activeItem?.content ? (
-                  <div dangerouslySetInnerHTML={{ __html: activeItem.content }} />
-                ) : (
-                  <p>
-                    In this part of the course, we'll explore{" "}
-                    <strong className="text-slate-900 font-semibold">
-                      {activeItem?.title}
-                    </strong>
-                    . Pay close attention to the key concepts presented in this section.
-                  </p>
-                )}
+            {videoNotesHtml && (
+              <div className="rounded-xl border border-slate-200/70 p-5 sm:p-6 bg-white space-y-3">
+                <h3 className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 font-heading m-0">
+                  About this lesson
+                </h3>
+                <div className="text-xs sm:text-sm lg:text-base text-slate-600 leading-relaxed font-medium prose lg:prose-lg max-w-none">
+                  <div dangerouslySetInnerHTML={{ __html: videoNotesHtml }} />
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {renderRequiredReadings()}
 
           {/* Unit Discussion Callout */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/40 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+          <div className="p-4 sm:p-5 lg:p-6 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/40 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded-md bg-blue-100 text-blue-700">
-                  <MessageSquare className="w-3.5 h-3.5" />
+                <span className="p-1.5 rounded-md bg-blue-100 text-blue-700">
+                  <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                 </span>
-                <span className="text-xs font-bold text-slate-900 font-heading">
+                <span className="text-xs sm:text-sm lg:text-base font-bold text-slate-900 font-heading">
                   Unit Discussion Forum &bull; {currentModule?.title || "This Unit"}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 m-0">
-                Participate in rubric-guided clinical dialogue with fellow nursing candidates.
+              <p className="text-xs sm:text-sm lg:text-base text-slate-600 m-0">
+                Participate in rubric-guided discussion with peers in this unit.
               </p>
             </div>
             <Button
@@ -2395,10 +2528,11 @@ const LmsLearn = () => {
                 setActiveItemType("discussion");
                 if (currentModule?.id) setActiveModuleId(currentModule.id);
                 setActiveItemId(`discussion-${currentModule?.id || "unit"}`);
+                mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="bg-[#0A65A0] hover:bg-[#084B78] text-white font-medium text-xs h-9 px-4 rounded-xl shrink-0 shadow-xs"
+              className="bg-[#0A65A0] hover:bg-[#084B78] text-white font-medium text-xs lg:text-sm h-9 lg:h-10 px-4 rounded-xl w-full sm:w-auto shrink-0 shadow-xs"
             >
-              <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Go to Unit Discussion
+              <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4 mr-1.5" /> Go to Unit Discussion
             </Button>
           </div>
         </div>
@@ -2408,27 +2542,39 @@ const LmsLearn = () => {
     // ── Reading / Chapter Material ─────────────────────────────────────────
     if (activeItemType === "reading") {
       const url = getFullUrl((activeItem as any)?.url);
+      const readingBodyHtml = activeItem?.content || (activeItem as any)?.body || "";
+      const lessonTitle = activeLesson?.title?.trim() || "";
+      const itemTitle = activeItem?.title?.trim() || "";
+      const heroTitle = lessonTitle || itemTitle || "Lesson";
+      const showReadingSubtitle = Boolean(
+        itemTitle && !areTitlesRedundant(lessonTitle, itemTitle),
+      );
+      const showBodyHeading = Boolean(
+        itemTitle && !areTitlesRedundant(heroTitle, itemTitle),
+      );
 
       return (
         <div className="space-y-6 pb-20">
-          {renderHeroObjectiveBox(activeItem?.title || activeLesson?.title, (activeLesson as any)?.description)}
+          {renderHeroObjectiveBox(heroTitle, (activeLesson as any)?.description)}
 
           {/* Reading Material Card */}
-          <div id="reading-content-card" className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 shadow-xs">
+          <div id="reading-content-card" className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 lg:p-7 shadow-xs">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 font-heading m-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:pb-5 border-b border-slate-100">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg lg:text-xl font-bold text-slate-900 font-heading m-0">
                   Reading material
                 </h3>
-                <p className="text-xs text-slate-500 font-medium m-0 mt-0.5">
-                  {activeLesson?.title || "Chapter 1"}: {activeItem?.title || "Study Content"}
-                </p>
+                {showReadingSubtitle && (
+                  <p className="text-xs sm:text-sm lg:text-base text-slate-500 font-medium m-0 mt-0.5 truncate">
+                    {itemTitle}
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                {isPdf && (
-                  <span className="text-xs font-semibold text-[#0A65A0] bg-blue-50 border border-blue-200/60 px-3 py-1 rounded-lg">
-                    Page {pdfCurrentPage} of {pdfTotalPages || 35}
+              <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2 flex-wrap shrink-0">
+                {isPdf && pdfTotalPages > 0 && (
+                  <span className="text-xs lg:text-sm font-semibold text-[#0A65A0] bg-blue-50 border border-blue-200/60 px-3 py-1 rounded-lg">
+                    Page {pdfCurrentPage} of {pdfTotalPages}
                   </span>
                 )}
                 {isPdf && (
@@ -2436,18 +2582,18 @@ const LmsLearn = () => {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsPdfViewerOpen(true)}
-                    className="h-8 text-xs font-medium gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg"
+                    className="h-9 lg:h-10 text-xs lg:text-sm font-medium gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg ml-auto sm:ml-0"
                   >
-                    <Expand className="w-3.5 h-3.5" /> Expand
+                    <Expand className="w-3.5 h-3.5 lg:w-4 lg:h-4" /> Expand
                   </Button>
                 )}
               </div>
             </div>
 
             {/* Reading Content */}
-            <div className="pt-6">
+            <div className="pt-5 sm:pt-6">
               {isPdf ? (
-                <div className="relative w-full min-h-[500px] bg-white rounded-xl overflow-hidden border border-slate-200 flex flex-col mb-4">
+                <div className="relative w-full min-h-[380px] sm:min-h-[500px] lg:min-h-[600px] bg-white rounded-xl overflow-hidden border border-slate-200 flex flex-col mb-4">
                   <InlinePdfViewer
                     fileUrl={url}
                     onPageChange={(current, total) => {
@@ -2461,27 +2607,22 @@ const LmsLearn = () => {
                   />
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-200/70 p-6 sm:p-8 bg-[#F8FAFC] space-y-4">
-                  <h4 className="text-sm sm:text-base font-bold text-slate-900 font-heading m-0">
-                    {activeItem?.title || "Clinical Study Material"}
-                  </h4>
-                  <div className="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed prose max-w-none">
-                    {activeItem?.content ? (
-                      <div dangerouslySetInnerHTML={{ __html: activeItem.content }} />
+                <div className="rounded-xl border border-slate-200/70 p-5 sm:p-6 lg:p-8 bg-[#F8FAFC] space-y-4">
+                  {showBodyHeading && (
+                    <h4 className="text-base sm:text-lg lg:text-xl font-bold text-slate-900 font-heading m-0">
+                      {itemTitle}
+                    </h4>
+                  )}
+                  <div className="text-sm sm:text-base lg:text-[17px] text-slate-700 font-medium leading-relaxed prose lg:prose-lg max-w-none">
+                    {readingBodyHtml ? (
+                      <div dangerouslySetInnerHTML={{ __html: readingBodyHtml }} />
+                    ) : (activeLesson as any)?.description ? (
+                      <p>{(activeLesson as any).description}</p>
                     ) : (
-                      <p>
-                        In this part of the course, we'll explore{" "}
-                        <strong className="text-slate-900 font-semibold">{activeItem?.title}</strong>.
-                        Pay close attention to the clinical principles, safety standards, and practical skills presented in this section.
+                      <p className="text-slate-500">
+                        No written study text has been added to this section yet.
                       </p>
                     )}
-                  </div>
-                  {/* Progress dots */}
-                  <div className="flex items-center gap-1.5 pt-3">
-                    <span className="w-6 h-1.5 rounded-full bg-[#F16A1C]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                   </div>
                 </div>
               )}
@@ -2491,17 +2632,17 @@ const LmsLearn = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-5 border-t border-slate-100 mt-6">
               <div className="flex items-center gap-2">
                 {isContentCompleted(activeItem?.id) ? (
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Reading recorded as completed
+                  <span className="flex items-center gap-1.5 text-xs sm:text-sm lg:text-base font-semibold text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" /> Reading recorded as completed
                   </span>
                 ) : (
-                  <span className="text-xs font-medium text-slate-500">
+                  <span className="text-xs sm:text-sm lg:text-base font-medium text-slate-500">
                     Finish reading to record completion
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5 self-end sm:self-auto">
+              <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
                 <Button
                   variant="outline"
                   size="sm"
@@ -2509,10 +2650,11 @@ const LmsLearn = () => {
                     setActiveItemType("discussion");
                     if (currentModule?.id) setActiveModuleId(currentModule.id);
                     setActiveItemId(`discussion-${currentModule?.id || "unit"}`);
+                    mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
                   }}
-                  className="h-9 px-3.5 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium gap-1.5"
+                  className="h-9 lg:h-10 px-3.5 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 text-xs lg:text-sm font-medium gap-1.5"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 text-[#0A65A0]" /> Unit discussion
+                  <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#0A65A0]" /> Unit discussion
                 </Button>
 
                 {!isContentCompleted(activeItem?.id) && !isReadOnlyPreview ? (
@@ -2520,15 +2662,15 @@ const LmsLearn = () => {
                     size="sm"
                     onClick={() => handleMarkContentComplete(activeItem)}
                     disabled={updateContentMutation.isPending}
-                    className="h-9 px-4 rounded-xl bg-[#0A65A0] hover:bg-[#084B78] text-white font-semibold text-xs gap-1.5 shadow-xs"
+                    className="h-9 lg:h-10 px-4 rounded-xl bg-[#0A65A0] hover:bg-[#084B78] text-white font-semibold text-xs lg:text-sm gap-1.5 shadow-xs"
                   >
-                    <Check className="w-3.5 h-3.5" /> Mark as read
+                    <Check className="w-4 h-4" /> Mark as read
                   </Button>
-                ) : (
-                  <span className="h-9 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Completed
+                ) : isContentCompleted(activeItem?.id) ? (
+                  <span className="h-9 lg:h-10 px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs lg:text-sm font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" /> Completed
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
           </div>
@@ -2536,18 +2678,18 @@ const LmsLearn = () => {
           {renderRequiredReadings()}
 
           {/* Unit Discussion Callout */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/40 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+          <div className="p-4 sm:p-5 lg:p-6 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/40 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded-md bg-blue-100 text-blue-700">
-                  <MessageSquare className="w-3.5 h-3.5" />
+                <span className="p-1.5 rounded-md bg-blue-100 text-blue-700">
+                  <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                 </span>
-                <span className="text-xs font-bold text-slate-900 font-heading">
+                <span className="text-xs sm:text-sm lg:text-base font-bold text-slate-900 font-heading">
                   Unit Discussion Forum &bull; {currentModule?.title || "This Unit"}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 m-0">
-                Engage in substantive clinical discussions and review evaluation criteria.
+              <p className="text-xs sm:text-sm lg:text-base text-slate-600 m-0">
+                Engage in substantive discussions and review evaluation criteria.
               </p>
             </div>
             <Button
@@ -2556,10 +2698,11 @@ const LmsLearn = () => {
                 setActiveItemType("discussion");
                 if (currentModule?.id) setActiveModuleId(currentModule.id);
                 setActiveItemId(`discussion-${currentModule?.id || "unit"}`);
+                mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="bg-[#0A65A0] hover:bg-[#084B78] text-white font-medium text-xs h-9 px-4 rounded-xl shrink-0 shadow-xs"
+              className="bg-[#0A65A0] hover:bg-[#084B78] text-white font-medium text-xs lg:text-sm h-9 lg:h-10 px-4 rounded-xl w-full sm:w-auto shrink-0 shadow-xs"
             >
-              <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Go to Unit Discussion
+              <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4 mr-1.5" /> Go to Unit Discussion
             </Button>
           </div>
         </div>
@@ -2579,19 +2722,19 @@ const LmsLearn = () => {
 
       return (
         <div className="space-y-6 pb-20 w-full">
-          <div className="rounded-2xl bg-white border border-slate-200/80 p-6 sm:p-7 shadow-xs">
+          <div className="rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-6 lg:p-8 shadow-xs">
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-[10px] font-bold tracking-wider uppercase text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded flex items-center gap-1.5">
+              <span className="text-[10px] lg:text-xs font-bold tracking-wider uppercase text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded flex items-center gap-1.5">
                 <MessageSquare size={13} /> Unit Asynchronous Discussion
               </span>
             </div>
 
-            <p className="text-xs text-slate-500 font-medium m-0 mb-1">
-              {course?.title || "Nursing Assistant Training"} &bull; {activeMod?.title || "Course Unit"}
+            <p className="text-xs sm:text-sm lg:text-base text-slate-500 font-medium m-0 mb-1">
+              {course?.title || "Course"} &bull; {activeMod?.title || "Unit"}
             </p>
 
-            <h3 className="text-lg sm:text-xl font-bold text-slate-900 font-heading m-0">
-              {activeMod?.title || "Unit"}: Clinical Dialogue & Peer Responses
+            <h3 className="text-lg sm:text-xl lg:text-2xl font-bold text-slate-900 font-heading m-0">
+              {activeMod?.title || "Unit"}: Discussion &amp; Peer Responses
             </h3>
 
             <div className="mt-6 w-full">
@@ -2604,7 +2747,7 @@ const LmsLearn = () => {
                   className="w-full"
                 />
               ) : (
-                <div className="p-8 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                <div className="p-8 rounded-xl border border-dashed border-slate-200 text-center text-xs sm:text-sm lg:text-base text-slate-500">
                   Select a module lesson to load its unit discussion forum.
                 </div>
               )}
@@ -2619,7 +2762,7 @@ const LmsLearn = () => {
 
   // ── Main layout ───────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen h-screen overflow-hidden bg-[#F2F5FB] flex flex-col font-sans">
+    <div className="min-h-screen h-[100dvh] overflow-hidden bg-[#F2F5FB] flex flex-col font-sans">
       <AnimatePresence>
         {isPdfViewerOpen && isPdf && (
           <PdfViewer
@@ -2631,18 +2774,18 @@ const LmsLearn = () => {
         )}
       </AnimatePresence>
 
-      {/* ── Lovable/V2 Course Header ───────────────────────────────────────── */}
-      <header className="h-16 px-4 sm:px-6 bg-white border-b border-[#E1E7F1] flex items-center justify-between shrink-0 z-30 shadow-2xs">
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+      {/* ── Course Header ─────────────────────────────────────────────────── */}
+      <header className="h-16 lg:h-[70px] px-3 sm:px-6 lg:px-8 bg-white border-b border-[#E1E7F1] flex items-center justify-between gap-2 shrink-0 z-30 shadow-2xs">
+        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 flex-1">
           <button
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0"
             aria-label="Toggle course menu"
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           >
             <Menu size={20} strokeWidth={1.8} />
           </button>
           <button
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0"
             aria-label="Return to dashboard"
             onClick={() =>
               navigate(isAuditor ? "/health/reviewer/curriculum" : "/dashboard")
@@ -2651,75 +2794,53 @@ const LmsLearn = () => {
             <ArrowLeft size={19} strokeWidth={1.8} />
           </button>
 
-          <div className="h-5 w-px bg-slate-200 hidden sm:block mx-1" />
+          <div className="h-5 w-px bg-slate-200 hidden sm:block mx-1 shrink-0" />
 
           {/* Breadcrumbs */}
-          <div className="flex items-center gap-2 text-xs truncate">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs lg:text-sm min-w-0 flex-1 overflow-hidden">
             <Link
               to="/dashboard"
-              className="text-slate-500 hover:text-slate-800 transition-colors font-medium hidden sm:inline"
+              className="text-slate-500 hover:text-slate-800 transition-colors font-medium hidden sm:inline shrink-0"
             >
               My Learning
             </Link>
             <ChevronRight size={14} className="text-slate-400 hidden sm:inline shrink-0" />
-            <span className="text-slate-500 font-medium truncate max-w-[140px] sm:max-w-[200px] lg:max-w-[280px]">
+            <span className="text-slate-900 font-semibold truncate">
               {course.title}
-            </span>
-            <ChevronRight size={14} className="text-slate-400 shrink-0" />
-            <span className="text-slate-900 font-semibold truncate max-w-[120px] sm:max-w-[180px]">
-              {activeLesson?.title || "Lesson"}
             </span>
           </div>
 
-          {/* Discipline pill */}
-          <span
-            className={cn(
-              "text-[11px] font-semibold px-2.5 py-0.5 rounded-full border hidden md:inline-flex items-center shrink-0",
-              disciplineTheme.pillClass,
-            )}
-          >
-            {disciplineTheme.name}
-          </span>
-
-          {/* Unit pill */}
-          <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hidden lg:inline-flex items-center shrink-0">
-            {isHealth && (currentModule as any)?.unitNumber !== undefined
-              ? (currentModule as any).unitNumber === 0
-                ? "Module 0"
-                : `Unit ${(currentModule as any).unitNumber}`
-              : `Unit ${currentModuleIndex + 1}`}{" "}
-            · {currentModule?.title || "Module"}
-          </span>
-
           {isReadOnlyPreview && (
-            <Badge className="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-medium shrink-0">
+            <Badge className="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] lg:text-xs font-medium shrink-0 hidden sm:inline-flex">
               Read-Only Inspection
             </Badge>
           )}
         </div>
 
         {/* Profile Dropdown */}
-        <div className="relative" ref={profileRef}>
+        <div className="relative shrink-0" ref={profileRef}>
           <button
             className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-200"
             aria-label="Open profile menu"
             onClick={() => setProfileOpen(!profileOpen)}
           >
-            <div className="w-8 h-8 rounded-full bg-[#0A65A0] text-white flex items-center justify-center font-bold text-xs font-heading">
+            <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-full bg-[#0A65A0] text-white flex items-center justify-center font-bold text-xs lg:text-sm font-heading">
               {userInitials}
             </div>
             <ChevronDown size={14} className="text-slate-400" />
           </button>
 
           {profileOpen && (
-            <div className="absolute top-12 right-0 w-56 bg-white border border-slate-200 rounded-xl shadow-lg p-2 text-xs z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute top-12 right-0 w-56 bg-white border border-slate-200 rounded-xl shadow-lg p-2 text-xs lg:text-sm z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                <strong className="block font-semibold text-slate-900 text-sm truncate">
-                  {user ? `${user.firstname} ${user.lastname}` : "Student account"}
+                <strong className="block font-semibold text-slate-900 text-sm lg:text-base truncate">
+                  {user ? `${user.firstname} ${user.lastname}` : "Account"}
                 </strong>
-                <span className="text-slate-500 text-[11px] truncate block">
-                  {user?.email || "Enrolled Candidate"}
-                </span>
+                {user?.email && (
+                  <span className="text-slate-500 text-[11px] lg:text-xs truncate block">
+                    {user.email}
+                  </span>
+                )}
               </div>
               <button
                 onClick={() => {
@@ -2758,374 +2879,350 @@ const LmsLearn = () => {
         {/* Left Outline Sidebar */}
         <aside
           className={cn(
-            "w-72 lg:w-80 shrink-0 bg-white border-r border-[#E1E7F1] flex flex-col h-full transition-all duration-300",
+            "w-[85vw] max-w-80 lg:w-80 xl:w-96 shrink-0 bg-white border-r border-[#E1E7F1] flex flex-col h-full transition-all duration-300",
             "fixed inset-y-0 left-0 z-50 lg:static lg:z-20",
             isSidebarOpen
               ? "translate-x-0 shadow-2xl lg:shadow-none"
-              : "-translate-x-full pointer-events-none lg:pointer-events-auto lg:translate-x-0 lg:w-0 lg:border-r-0 lg:overflow-hidden",
+              : "-translate-x-full pointer-events-none lg:pointer-events-auto lg:translate-x-0 lg:w-0 lg:max-w-0 lg:border-r-0 lg:overflow-hidden",
           )}
         >
-          {/* Progress Header */}
-          {(() => {
-            const totalCourseLessons = flatLessons.length;
-            const completedLessonsCount = flatLessons.filter((l) =>
-              checkLessonCompleted(l.id),
-            ).length;
-            const dynamicCourseProgress =
-              totalCourseLessons > 0
-                ? Math.round((completedLessonsCount / totalCourseLessons) * 100)
-                : 0;
-            const effectiveProgress = Math.max(progress, dynamicCourseProgress);
-            const remainingLessons = Math.max(0, totalCourseLessons - completedLessonsCount);
-            const hoursLeft = Math.max(0.5, Math.round((remainingLessons * 25) / 6) / 10);
-
-            const radius = 20;
-            const circumference = 2 * Math.PI * radius;
-            const strokeDashoffset =
-              circumference - (effectiveProgress / 100) * circumference;
-
-            return (
-              <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center gap-3.5 bg-white shrink-0">
-                <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
-                  <svg className="w-12 h-12 -rotate-90" viewBox="0 0 48 48">
-                    <circle
-                      cx="24"
-                      cy="24"
-                      r={radius}
-                      className="text-slate-100 stroke-current"
-                      strokeWidth="4"
-                      fill="transparent"
-                    />
-                    <circle
-                      cx="24"
-                      cy="24"
-                      r={radius}
-                      className="text-[#10B981] stroke-current transition-all duration-500 ease-out"
-                      strokeWidth="4"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={strokeDashoffset}
-                      strokeLinecap="round"
-                      fill="transparent"
-                    />
-                  </svg>
-                  <span className="absolute text-[11px] font-bold font-heading text-slate-800">
-                    {effectiveProgress}%
-                  </span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <span className="text-xs font-bold font-heading text-slate-900 block truncate">
-                    Course progress
-                  </span>
-                  <p className="text-[11px] text-slate-500 font-medium m-0 mt-0.5 truncate">
-                    {completedLessonsCount} of {totalCourseLessons} lessons · {hoursLeft}h left
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-                  aria-label="Close course content"
-                >
-                  <X size={18} />
-                </button>
+          {/* Overall Course Progress Bar Header */}
+          <div className="px-4 py-3.5 border-b border-slate-100 flex items-center gap-3 bg-white shrink-0">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs lg:text-sm">
+                <span className="font-semibold text-slate-700">Course Progress</span>
+                <span className="font-bold text-[#0A65A0] tabular-nums">
+                  {overallCourseProgress}%
+                </span>
               </div>
-            );
-          })()}
-
-          {/* Theory Seat-Time Indicator */}
-          <div className="px-4 py-2.5 mx-3 my-2 rounded-xl bg-blue-50/70 border border-blue-100 text-xs space-y-1.5 shrink-0">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-blue-900">
-              <span className="flex items-center gap-1">
-                <Clock size={12} className="text-blue-600" /> Theory Seat-Time
-              </span>
-              <span>
-                {((seatTimeSummary?.totalActiveTimeSeconds ?? 0) / 3600).toFixed(1)} hrs ({seatTimeSummary?.totalActiveTimeMinutes ?? Math.round((seatTimeSummary?.totalActiveTimeSeconds ?? 0) / 60)}m)
-                {(seatTimeSummary?.totalRequiredSeconds ?? 0) > 0 &&
-                  ` / ${((seatTimeSummary!.totalRequiredSeconds!) / 3600).toFixed(1)} hrs`}
-              </span>
-            </div>
-            {(seatTimeSummary?.totalRequiredSeconds ?? 0) > 0 && (
-              <div className="h-1.5 rounded-full bg-blue-200/60 overflow-hidden">
+              <div
+                className="w-full h-2 rounded-full bg-slate-100 overflow-hidden"
+                role="progressbar"
+                aria-valuenow={overallCourseProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Overall course progress"
+              >
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round(
-                        ((seatTimeSummary?.totalActiveTimeSeconds ?? 0) /
-                          seatTimeSummary!.totalRequiredSeconds!) *
-                          100,
-                      ),
-                    )}%`,
-                  }}
+                  className="h-full rounded-full bg-[#0A65A0] transition-all duration-500 ease-out"
+                  style={{ width: `${overallCourseProgress}%` }}
                 />
               </div>
-            )}
-            <div className="flex items-center justify-between text-[10px] text-blue-700">
-              <span className="flex items-center gap-1 font-semibold text-emerald-600">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Heartbeat Active
-              </span>
-              <span className="text-[9px] text-blue-500">Auto-pauses on blur</span>
             </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+              aria-label="Close course content"
+            >
+              <X size={18} />
+            </button>
           </div>
 
+          {/* Theory Seat-Time Indicator */}
+          {(isHealth || Boolean(seatTimeSummary)) && (
+            <div className="px-3.5 py-2.5 mx-3 my-2 rounded-xl bg-blue-50/70 border border-blue-100 text-xs lg:text-sm space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-2 font-semibold text-blue-950">
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <Clock size={14} className="text-[#0A65A0] shrink-0" />
+                  <span>Seat-Time</span>
+                </span>
+                <span className="tabular-nums whitespace-nowrap text-xs lg:text-sm font-bold text-[#0A65A0]">
+                  {((seatTimeSummary?.totalActiveTimeSeconds ?? 0) / 3600).toFixed(1)} hrs (
+                  {seatTimeSummary?.totalActiveTimeMinutes ??
+                    Math.round((seatTimeSummary?.totalActiveTimeSeconds ?? 0) / 60)}
+                  m)
+                  {(seatTimeSummary?.totalRequiredSeconds ?? 0) > 0 &&
+                    ` / ${(seatTimeSummary!.totalRequiredSeconds! / 3600).toFixed(1)}h`}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap text-[11px] lg:text-xs pt-1 border-t border-blue-100/80">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Heartbeat Active
+                </span>
+                <span className="text-slate-400" aria-hidden="true">·</span>
+                <span className="text-blue-600/90">Auto-pauses on blur</span>
+              </div>
+            </div>
+          )}
+
           {/* Module & Lesson Outline list */}
-          <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4" aria-label="Course lessons">
+          <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3" aria-label="Course lessons">
             {orderedModules.map((module: any, moduleIdx: number) => {
               const moduleLessons = module.lessons || [];
-              const completedInMod = moduleLessons.filter((l: any) =>
-                checkLessonCompleted(l.id),
-              ).length;
-              const totalInMod = moduleLessons.length;
-              const moduleStatus =
-                totalInMod > 0 && completedInMod === totalInMod
-                  ? "COMPLETED"
-                  : completedInMod > 0
-                    ? "IN_PROGRESS"
-                    : "NOT_STARTED";
-              const unitLabel =
-                isHealth && module.unitNumber !== undefined && module.unitNumber !== null
-                  ? Number(module.unitNumber) === 0
-                    ? "Module 0"
-                    : `Unit ${module.unitNumber}`
-                  : null;
+              const modParts = formatModuleHeaderParts(module, moduleIdx, false);
               const hasTargetHours =
                 isHealth &&
                 ((module.targetTheoryHours ?? 0) > 0 || (module.targetLabHours ?? 0) > 0);
               const moduleGateLocked =
                 isUnitOneGateBlocked && isModuleUnitOneOrHigher(module, moduleIdx);
+              const isModuleExpanded = Boolean(expandedModules[String(module.id)]);
+              const isActiveModule =
+                String(activeModuleId ?? currentModule?.id) === String(module.id) ||
+                moduleLessons.some((l: { id?: string | number }) => String(l.id) === String(activeLessonId));
 
               return (
                 <div key={module.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1 mb-0.5 gap-2">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate m-0">
-                      {unitLabel ? `${unitLabel} · ` : ""}
-                      {module.title} · {completedInMod}/{totalInMod}
-                    </p>
-                    <span
-                      className={cn(
-                        "text-[9px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0",
-                        moduleGateLocked
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
-                          : moduleStatus === "COMPLETED"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : moduleStatus === "IN_PROGRESS"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200"
-                              : "bg-slate-100 text-slate-500",
-                      )}
-                    >
-                      {moduleGateLocked
-                        ? "Locked"
-                        : moduleStatus === "COMPLETED"
-                          ? "Done"
-                          : moduleStatus === "IN_PROGRESS"
-                            ? `${completedInMod}/${totalInMod}`
-                            : "Start"}
-                    </span>
-                  </div>
-                  {hasTargetHours && (
-                    <div className="flex items-center gap-1.5 px-1 pb-1">
-                      {(module.targetTheoryHours ?? 0) > 0 && (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-blue-50 text-[#0A65A0] border border-blue-100">
-                          {module.targetTheoryHours}h Theory
-                        </span>
-                      )}
-                      {(module.targetLabHours ?? 0) > 0 && (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
-                          {module.targetLabHours}h Lab
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {module.lessons?.map((lesson: any) => {
-                    const isActiveLesson = activeLessonId === lesson.id;
-                    const isFinished = checkLessonCompleted(lesson.id);
-                    const isUnlocked = isLessonUnlocked(lesson.id);
-                    const visibleLessonContents = (lesson.contents || []).filter(
-                      (c: any) => !isContentHiddenByVisibility(c),
-                    );
-
-                    return (
-                      <div key={lesson.id} className="space-y-1">
-                        <button
-                          onClick={() => {
-                            if (!isUnlocked) {
-                              toast.error("Please complete preceding lessons in order before opening this lesson.");
-                              return;
-                            }
-                            setActiveLessonId(lesson.id);
-                            const items = allItems.filter(
-                              (i) => String(i.lessonId) === String(lesson.id),
-                            );
-                            if (items.length > 0) {
-                              setActiveItemId(items[0].id);
-                              setActiveItemType(items[0].itemType);
-                            } else {
-                              setActiveItemId(null);
-                              setActiveItemType("reading");
-                            }
-                            if (window.innerWidth < 1024) setIsSidebarOpen(false);
-                          }}
-                          disabled={!isUnlocked}
+                  <button
+                    type="button"
+                    onClick={() => toggleModuleAccordion(module.id)}
+                    aria-expanded={isModuleExpanded}
+                    className={cn(
+                      "w-full flex items-start justify-between gap-2 px-2.5 py-2 rounded-xl border transition-colors text-left group",
+                      "outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A65A0]/25 focus-visible:border-blue-200/80",
+                      isActiveModule
+                        ? "bg-slate-50/90 border-slate-200/80"
+                        : "border-transparent hover:bg-slate-50/70 hover:border-slate-200/60",
+                    )}
+                  >
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <ChevronDown
+                        size={16}
+                        className={cn(
+                          "text-slate-400 group-hover:text-slate-700 shrink-0 mt-0.5 transition-transform duration-200",
+                          !isModuleExpanded && "-rotate-90",
+                        )}
+                      />
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        {modParts.unitLabel && modParts.title && (
+                          <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase leading-tight">
+                            {modParts.unitLabel}
+                          </span>
+                        )}
+                        <span
                           className={cn(
-                            "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-medium transition-all",
-                            isActiveLesson
-                              ? "bg-[#FFF7ED] border border-[#FDBA74]/80 text-[#9A3412] font-semibold shadow-2xs"
-                              : isFinished
-                                ? "text-slate-700 hover:bg-slate-50"
-                                : !isUnlocked
-                                  ? "text-slate-400 opacity-60 cursor-not-allowed hover:bg-transparent"
-                                  : "text-slate-500 hover:bg-slate-50",
+                            "text-sm leading-snug break-words",
+                            isActiveModule
+                              ? "font-semibold text-slate-900"
+                              : "font-medium text-slate-700",
                           )}
                         >
-                          {isFinished ? (
-                            <CheckCircle2 size={16} className="text-[#10B981] shrink-0" />
-                          ) : isActiveLesson ? (
-                            <span className="w-5 h-5 rounded-full bg-[#F16A1C] text-white flex items-center justify-center shrink-0">
-                              <Play size={10} className="fill-white ml-0.5" />
-                            </span>
-                          ) : (
-                            <LockKeyhole size={15} className="text-slate-400 shrink-0" />
-                          )}
-                          <span className="truncate">{lesson.title}</span>
-                        </button>
-
-                        {/* Sub-items when lesson is active */}
-                        {isActiveLesson && (
-                          <div className="flex flex-col gap-1 pl-4 pr-1 py-1">
-                            {visibleLessonContents.map((content: any) => {
-                              const isActiveItem = activeItemId === content.id;
-                              const isContentDone = isContentCompleted(content.id);
-                              const isItemLocked = isContentLockedUntilSubmitted(
-                                content,
-                                lesson.id,
-                              );
-                              return (
-                                <button
-                                  key={content.id}
-                                  onClick={() => {
-                                    if (isItemLocked) {
-                                      toast.info(
-                                        "Submit the lesson activity first to unlock this KEY answer video.",
-                                      );
-                                      return;
-                                    }
-                                    setActiveItemId(content.id);
-                                    setActiveItemType(
-                                      content.type === "VIDEO"
-                                        ? "video"
-                                        : "reading",
-                                    );
-                                    if (window.innerWidth < 1024)
-                                      setIsSidebarOpen(false);
-                                  }}
-                                  className={cn(
-                                    "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors",
-                                    isItemLocked
-                                      ? "text-slate-400 opacity-70 cursor-not-allowed"
-                                      : isActiveItem
-                                        ? "bg-blue-50 text-[#0A65A0] font-semibold border border-blue-200/80 shadow-2xs"
-                                        : "text-slate-600 hover:bg-slate-50 border border-transparent",
-                                  )}
-                                >
-                                  {isItemLocked ? (
-                                    <LockKeyhole size={14} className="text-amber-500 shrink-0" />
-                                  ) : isContentDone ? (
-                                    <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
-                                  ) : content.type === "VIDEO" ? (
-                                    <PlaySquare size={14} className="text-slate-400 shrink-0" />
-                                  ) : (
-                                    <FileText size={14} className="text-slate-400 shrink-0" />
-                                  )}
-                                  <span className="truncate flex-1">{content.title}</span>
-                                  {isItemLocked && (
-                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                                      KEY
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-
-                            {allItems
-                              .filter(
-                                (i) =>
-                                  i.lessonId === lesson.id &&
-                                  i.itemType === "quiz",
-                              )
-                              .map((quizItem) => {
-                                const isActiveQuiz = activeItemId === quizItem.id;
-                                const isQuizDone =
-                                  checkLessonCompleted(lesson.id) ||
-                                  (quizItem.exercises &&
-                                    quizItem.exercises.length > 0 &&
-                                    quizItem.exercises.every(
-                                      (ex: any) =>
-                                        quizResults[ex.id] ||
-                                        ex.mySubmission?.isCorrect !== undefined ||
-                                        detailedExercisesMap[ex.id]?.mySubmission,
-                                    ));
-
-                                return (
-                                  <button
-                                    key={quizItem.id}
-                                    onClick={() => {
-                                      setActiveItemId(quizItem.id);
-                                      setActiveItemType("quiz");
-                                      if (window.innerWidth < 1024)
-                                        setIsSidebarOpen(false);
-                                    }}
-                                    className={cn(
-                                      "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors",
-                                      isActiveQuiz
-                                        ? "bg-purple-50 text-[#8B5CF6] font-semibold border border-purple-200/80 shadow-2xs"
-                                        : "text-slate-600 hover:bg-slate-50 border border-transparent",
-                                    )}
-                                  >
-                                    {isQuizDone ? (
-                                      <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
-                                    ) : (
-                                      <HelpCircle size={14} className="text-[#8B5CF6] shrink-0" />
-                                    )}
-                                    <span className="truncate flex-1">{quizItem.title}</span>
-                                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-purple-100 text-[#8B5CF6] border border-purple-200 shrink-0">
-                                      Quiz
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        )}
+                          {modParts.title || modParts.unitLabel}
+                        </span>
                       </div>
-                    );
-                  })}
+                    </div>
+                    {moduleGateLocked && (
+                      <Lock
+                        size={14}
+                        className="text-amber-600 shrink-0 mt-1"
+                        aria-label="Locked until orientation and agreement are completed"
+                      />
+                    )}
+                  </button>
 
-                  {/* Unit Discussion Forum Button */}
-                  <div className="pt-1 border-t border-slate-100">
-                    <button
-                      onClick={() => {
-                        setActiveItemType("discussion");
-                        setActiveModuleId(module.id);
-                        setActiveLessonId(null);
-                        setActiveItemId(`discussion-${module.id}`);
-                        if (window.innerWidth < 1024) setIsSidebarOpen(false);
-                      }}
-                      className={cn(
-                        "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors",
-                        activeItemType === "discussion" && String(activeModuleId) === String(module.id)
-                          ? "bg-sky-50 text-[#0284C7] font-semibold border border-sky-200 shadow-2xs"
-                          : "text-slate-600 hover:bg-slate-50 border border-transparent",
+                  {isModuleExpanded && (
+                    <div className="space-y-1.5 pl-1">
+                      {hasTargetHours && (
+                        <div className="flex items-center flex-wrap gap-1.5 px-1 pb-1">
+                          {(module.targetTheoryHours ?? 0) > 0 && (
+                            <span className="text-[11px] lg:text-xs font-medium px-2 py-0.5 rounded-md bg-blue-50 text-[#0A65A0] border border-blue-100">
+                              {module.targetTheoryHours}h Theory
+                            </span>
+                          )}
+                          {(module.targetLabHours ?? 0) > 0 && (
+                            <span className="text-[11px] lg:text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
+                              {module.targetLabHours}h Lab
+                            </span>
+                          )}
+                        </div>
                       )}
-                    >
-                      <MessageSquare size={14} className="text-[#0284C7] shrink-0" />
-                      <span className="truncate flex-1 font-medium">Unit Discussion</span>
-                      <span className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-sky-100 text-[#0284C7] border border-sky-200/60 shrink-0">
-                        WAC
-                      </span>
-                    </button>
-                  </div>
+
+                      {module.lessons?.map((lesson: any) => {
+                        const isActiveLesson = activeLessonId === lesson.id;
+                        const isFinished = checkLessonCompleted(lesson.id);
+                        const isUnlocked = isLessonUnlocked(lesson.id);
+                        const visibleLessonContents = (lesson.contents || []).filter(
+                          (c: any) => !isContentHiddenByVisibility(c),
+                        );
+                        const lessonQuizItems = allItems.filter(
+                          (i) => String(i.lessonId) === String(lesson.id) && i.itemType === "quiz",
+                        );
+                        const totalSubItems =
+                          visibleLessonContents.length + lessonQuizItems.length;
+
+                        return (
+                          <div key={lesson.id} className="space-y-1">
+                            <button
+                              onClick={() => {
+                                if (!isUnlocked) {
+                                  toast.error("Please complete preceding lessons in order before opening this lesson.");
+                                  return;
+                                }
+                                setActiveLessonId(lesson.id);
+                                setActiveModuleId(module.id);
+                                const items = allItems.filter(
+                                  (i) => String(i.lessonId) === String(lesson.id),
+                                );
+                                if (items.length > 0) {
+                                  setActiveItemId(items[0].id);
+                                  setActiveItemType(items[0].itemType);
+                                } else {
+                                  setActiveItemId(null);
+                                  setActiveItemType("reading");
+                                }
+                                mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                                if (window.innerWidth < 1024) setIsSidebarOpen(false);
+                              }}
+                              disabled={!isUnlocked}
+                              className={cn(
+                                "w-full flex items-center gap-2.5 px-3 py-2.5 lg:py-3 rounded-xl text-left text-xs lg:text-sm font-medium transition-all",
+                                isActiveLesson
+                                  ? "bg-[#FFF7ED] border border-[#FDBA74]/80 text-[#9A3412] font-semibold shadow-2xs"
+                                  : isFinished
+                                    ? "text-slate-700 hover:bg-slate-50"
+                                    : !isUnlocked
+                                      ? "text-slate-400 opacity-60 cursor-not-allowed hover:bg-transparent"
+                                      : "text-slate-600 hover:bg-slate-50",
+                              )}
+                            >
+                              {isFinished ? (
+                                <CheckCircle2 size={16} className="text-[#10B981] shrink-0" />
+                              ) : isActiveLesson ? (
+                                <span className="w-5 h-5 rounded-full bg-[#F16A1C] text-white flex items-center justify-center shrink-0">
+                                  <Play size={10} className="fill-white ml-0.5" />
+                                </span>
+                              ) : !isUnlocked ? (
+                                <LockKeyhole size={15} className="text-slate-400 shrink-0" />
+                              ) : (
+                                <span className="w-4 h-4 rounded-full border-2 border-slate-300 shrink-0" />
+                              )}
+                              <span className="leading-snug line-clamp-2 flex-1">{lesson.title}</span>
+                            </button>
+
+                            {/* Sub-items when lesson has multiple items */}
+                            {isActiveLesson && totalSubItems > 1 && (
+                              <div className="flex flex-col gap-1 pl-4 pr-1 py-1">
+                                {visibleLessonContents.map((content: any) => {
+                                  const isActiveItem = activeItemId === content.id;
+                                  const isContentDone = isContentCompleted(content.id);
+                                  const isItemLocked = isContentLockedUntilSubmitted(
+                                    content,
+                                    lesson.id,
+                                  );
+                                  return (
+                                    <button
+                                      key={content.id}
+                                      onClick={() => {
+                                        if (isItemLocked) {
+                                          toast.info(
+                                            "Submit the lesson activity first to unlock this KEY answer video.",
+                                          );
+                                          return;
+                                        }
+                                        setActiveItemId(content.id);
+                                        setActiveItemType(
+                                          content.type === "VIDEO"
+                                            ? "video"
+                                            : "reading",
+                                        );
+                                        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                                        if (window.innerWidth < 1024)
+                                          setIsSidebarOpen(false);
+                                      }}
+                                      className={cn(
+                                        "w-full flex items-center gap-2 px-2.5 py-2 lg:py-2.5 rounded-lg text-left text-xs lg:text-sm transition-colors",
+                                        isItemLocked
+                                          ? "text-slate-400 opacity-70 cursor-not-allowed"
+                                          : isActiveItem
+                                            ? "bg-blue-50 text-[#0A65A0] font-semibold border border-blue-200/80 shadow-2xs"
+                                            : "text-slate-600 hover:bg-slate-50 border border-transparent",
+                                      )}
+                                    >
+                                      {isItemLocked ? (
+                                        <LockKeyhole size={14} className="text-amber-500 shrink-0" />
+                                      ) : isContentDone ? (
+                                        <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
+                                      ) : content.type === "VIDEO" ? (
+                                        <PlaySquare size={14} className="text-slate-400 shrink-0" />
+                                      ) : (
+                                        <FileText size={14} className="text-slate-400 shrink-0" />
+                                      )}
+                                      <span className="truncate flex-1">{content.title}</span>
+                                      {isItemLocked && (
+                                        <span className="text-[10px] lg:text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                                          KEY
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+
+                                {lessonQuizItems.map((quizItem) => {
+                                  const isActiveQuiz = activeItemId === quizItem.id;
+                                  const isQuizDone =
+                                    checkLessonCompleted(lesson.id) ||
+                                    (quizItem.exercises &&
+                                      quizItem.exercises.length > 0 &&
+                                      quizItem.exercises.every(
+                                        (ex: any) =>
+                                          quizResults[ex.id] ||
+                                          ex.mySubmission?.isCorrect !== undefined ||
+                                          detailedExercisesMap[ex.id]?.mySubmission,
+                                      ));
+
+                                  return (
+                                    <button
+                                      key={quizItem.id}
+                                      onClick={() => {
+                                        setActiveItemId(quizItem.id);
+                                        setActiveItemType("quiz");
+                                        mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                                        if (window.innerWidth < 1024)
+                                          setIsSidebarOpen(false);
+                                      }}
+                                      className={cn(
+                                        "w-full flex items-center gap-2 px-2.5 py-2 lg:py-2.5 rounded-lg text-left text-xs lg:text-sm transition-colors",
+                                        isActiveQuiz
+                                          ? "bg-purple-50 text-[#8B5CF6] font-semibold border border-purple-200/80 shadow-2xs"
+                                          : "text-slate-600 hover:bg-slate-50 border border-transparent",
+                                      )}
+                                    >
+                                      {isQuizDone ? (
+                                        <CheckCircle2 size={14} className="text-[#10B981] shrink-0" />
+                                      ) : (
+                                        <HelpCircle size={14} className="text-[#8B5CF6] shrink-0" />
+                                      )}
+                                      <span className="truncate flex-1">{quizItem.title}</span>
+                                      <span className="text-[10px] lg:text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-purple-100 text-[#8B5CF6] border border-purple-200 shrink-0">
+                                        Quiz
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Unit Discussion Forum Button */}
+                      <div className="pt-1 border-t border-slate-100">
+                        <button
+                          onClick={() => {
+                            setActiveItemType("discussion");
+                            setActiveModuleId(module.id);
+                            setActiveLessonId(null);
+                            setActiveItemId(`discussion-${module.id}`);
+                            mainContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                            if (window.innerWidth < 1024) setIsSidebarOpen(false);
+                          }}
+                          className={cn(
+                            "w-full flex items-center gap-2 px-2.5 py-2 lg:py-2.5 rounded-lg text-left text-xs lg:text-sm transition-colors",
+                            activeItemType === "discussion" && String(activeModuleId) === String(module.id)
+                              ? "bg-sky-50 text-[#0284C7] font-semibold border border-sky-200 shadow-2xs"
+                              : "text-slate-600 hover:bg-slate-50 border border-transparent",
+                          )}
+                        >
+                          <MessageSquare size={14} className="text-[#0284C7] shrink-0" />
+                          <span className="truncate flex-1 font-medium">Unit Discussion</span>
+                          <span className="text-[10px] lg:text-[11px] font-medium px-1.5 py-0.5 rounded bg-sky-100 text-[#0284C7] border border-sky-200/60 shrink-0">
+                            WAC
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -3143,23 +3240,35 @@ const LmsLearn = () => {
         {/* Learning Area */}
         <section className="flex-1 flex flex-col min-w-0 bg-[#F2F5FB] overflow-hidden">
           {/* Subheader / Toolbar Action Bar */}
-          <div className="px-4 sm:px-6 lg:px-8 py-3.5 bg-white border-b border-[#E1E7F1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 shadow-2xs">
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold font-heading text-[#0F1B34] m-0 truncate">
-                {activeItemType === "discussion"
-                  ? `${currentModule?.title || "Unit"}: Discussion Forum`
-                  : `Chapter ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} · ${activeLesson?.title || "Lesson"}`}
-              </h2>
+          <div className="px-4 sm:px-6 lg:px-8 py-3.5 lg:py-4 bg-white border-b border-[#E1E7F1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 shadow-2xs">
+            <div className="min-w-0 flex-1">
+              {(() => {
+                const subModParts = formatModuleHeaderParts(
+                  currentModule,
+                  currentModuleIndex,
+                  false,
+                );
+                const subModText = [subModParts.unitLabel, subModParts.title]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <h2 className="text-base sm:text-lg lg:text-xl font-semibold font-heading text-[#0F1B34] m-0 truncate">
+                    {activeItemType === "discussion"
+                      ? `${subModText || "Unit"}: Discussion Forum`
+                      : subModText || formatLessonDisplayTitle(activeLesson, currentLessonIndex)}
+                  </h2>
+                );
+              })()}
             </div>
 
-            <div className="flex items-center gap-2.5 self-end sm:self-auto shrink-0">
+            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2.5 flex-wrap shrink-0">
               <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
                 <button
                   disabled={currentItemIndex <= 0 || activeItemType === "discussion"}
                   onClick={handlePrevItem}
-                  className="h-9 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 border-r border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="h-9 lg:h-10 px-3.5 lg:px-4 text-xs lg:text-sm font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 border-r border-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  <ChevronLeft size={14} /> Prev
+                  <ChevronLeft size={15} /> Prev
                 </button>
                 <button
                   disabled={
@@ -3169,9 +3278,9 @@ const LmsLearn = () => {
                     Boolean(nextItem?.lessonId && nextItem.lessonId !== activeLessonId && !isLessonUnlocked(nextItem.lessonId))
                   }
                   onClick={handleNextItem}
-                  className="h-9 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="h-9 lg:h-10 px-3.5 lg:px-4 text-xs lg:text-sm font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  Next <ChevronRight size={14} />
+                  Next <ChevronRight size={15} />
                 </button>
               </div>
 
@@ -3192,7 +3301,7 @@ const LmsLearn = () => {
                         : undefined
                   }
                   className={cn(
-                    "h-9 px-4 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-all shadow-xs",
+                    "h-9 lg:h-10 px-4 lg:px-5 rounded-xl font-semibold text-xs lg:text-sm flex items-center gap-1.5 transition-all shadow-xs",
                     isLessonCompleted
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
                       : hasUnfinishedVideoInLesson || needsMoreVideoSeatTime
@@ -3217,8 +3326,8 @@ const LmsLearn = () => {
           </div>
 
           {/* Main content scroll container */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-            <div className="max-w-5xl mx-auto space-y-6">
+          <div ref={mainContentRef} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <div className="max-w-5xl xl:max-w-6xl mx-auto space-y-6">
               {renderActiveContent()}
             </div>
           </div>
@@ -3229,7 +3338,7 @@ const LmsLearn = () => {
         isOpen={celebration.isOpen}
         title={
           celebration.title ||
-          `Chapter ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`
+          `Lesson ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`
         }
         message={celebration.message}
         isLastItem={!nextItem}
@@ -3237,17 +3346,8 @@ const LmsLearn = () => {
         lessonTitle={activeLesson?.title}
         nextItemTitle={nextItem?.title}
         nextItemType={nextItem?.itemType}
-        progressPercent={Math.max(
-          progress,
-          flatLessons.length > 0
-            ? Math.round(
-                (flatLessons.filter((l) => checkLessonCompleted(l.id)).length /
-                  flatLessons.length) *
-                  100,
-              )
-            : 0,
-        )}
-        completedCount={flatLessons.filter((l) => checkLessonCompleted(l.id)).length}
+        progressPercent={overallCourseProgress}
+        completedCount={completedCourseLessonCount}
         totalCount={flatLessons.length}
         seatTimeHours={((seatTimeSummary?.totalActiveTimeSeconds ?? 0) / 3600).toFixed(1)}
         onClose={() => setCelebration((prev) => ({ ...prev, isOpen: false }))}

@@ -84,7 +84,7 @@ export const resolveMediaUrl = (
 
 /**
  * Builds the `file` prop for `react-pdf`'s `<Document>` component, attaching
- * Bearer auth headers for protected storage URLs.
+ * Bearer auth headers only when `?token=` is not already in the query string.
  */
 export const getReactPdfFileProp = (
   url?: string | null,
@@ -93,6 +93,9 @@ export const getReactPdfFileProp = (
   | { url: string; httpHeaders?: Record<string, string> } => {
   const resolved = resolveMediaUrl(url, { withAuth: true });
   if (!resolved) return "";
+  if (/[?&]token=/.test(resolved)) {
+    return resolved;
+  }
   const token = getStoredAccessToken();
   if (token && isProtectedUploadUrl(resolved)) {
     return {

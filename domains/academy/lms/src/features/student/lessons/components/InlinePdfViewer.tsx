@@ -1,13 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { Document, Page } from "react-pdf";
 import { ChevronLeft, ChevronRight, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getReactPdfFileProp } from "@/lib/mediaUrl";
+import { useAuthenticatedPdf } from "@/hooks/useAuthenticatedPdf";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 interface InlinePdfViewerProps {
   fileUrl: string;
@@ -15,7 +13,7 @@ interface InlinePdfViewerProps {
   onDocumentLoad?: (total: number) => void;
 }
 
-const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
+const InlinePdfViewerInner: React.FC<InlinePdfViewerProps> = ({
   fileUrl,
   onPageChange,
   onDocumentLoad,
@@ -24,9 +22,16 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [numPages, setNumPages] = useState<number | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
-  const [isDocLoading, setIsDocLoading] = useState(true);
   const [isPageRendering, setIsPageRendering] = useState(true);
-  const [error, setError] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+
+  const { resolvedUrl, data, mode, fallbackToIframe } =
+    useAuthenticatedPdf(fileUrl);
+
+  const pdfFile = useMemo(
+    () => (data ? { data: data.slice() } : null),
+    [data],
+  );
 
   // Measure container once, and on resize — pass a fixed width into <Page>
   // so react-pdf never has to render at native size first, then rescale.
@@ -48,7 +53,6 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
   const handleDocumentLoadSuccess = useCallback(
     ({ numPages: total }: { numPages: number }) => {
       setNumPages(total);
-      setIsDocLoading(false);
       onDocumentLoad?.(total);
       onPageChange?.(1, total);
     },
@@ -56,13 +60,19 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
   );
 
   const handleDocumentLoadError = useCallback(() => {
-    setIsDocLoading(false);
-    setError(true);
-  }, []);
+    fallbackToIframe();
+  }, [fallbackToIframe]);
 
   const handlePageRenderSuccess = useCallback(() => {
     setIsPageRendering(false);
   }, []);
+
+  const handleIframeLoad = useCallback(() => {
+    setIframeLoaded(true);
+    setNumPages(1);
+    onDocumentLoad?.(1);
+    onPageChange?.(1, 1);
+  }, [onDocumentLoad, onPageChange]);
 
   const changePage = useCallback(
     (offset: number) => {
@@ -78,18 +88,7 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
     [numPages, onPageChange],
   );
 
-  const pdfFile = useMemo(() => getReactPdfFileProp(fileUrl), [fileUrl]);
-
-  // Reset to page 1 whenever the file itself changes
-  useEffect(() => {
-    setPageNumber(1);
-    setNumPages(null);
-    setIsDocLoading(true);
-    setIsPageRendering(true);
-    setError(false);
-  }, [fileUrl]);
-
-  if (error) {
+  if (mode === "error") {
     return (
       <div className="flex flex-col items-center justify-center flex-1 p-12 text-center bg-surface-container-lowest">
         <AlertCircle className="w-10 h-10 text-red-400 mb-4" />
@@ -103,19 +102,18 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
     );
   }
 
+  const showSpinner =
+    mode === "loading" ||
+    (mode === "pdfjs" && (isPageRendering && containerWidth > 0)) ||
+    (mode === "iframe" && !iframeLoaded);
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      {/* Page surface — fixed-height container reserved up front so nothing
-          reflows while the document or page is loading. */}
       <div
         ref={containerRef}
         className="relative flex-1 min-h-[60vh] overflow-auto bg-slate-100 flex items-start justify-center"
       >
-        {/* Reserve layout space and show a single centered spinner instead of
-            react-pdf's default per-page loading children, which is what
-            causes the thumbnail-stack flicker when multiple pages mount
-            before being sized. */}
-        {(isDocLoading || (isPageRendering && containerWidth > 0)) && (
+        {showSpinner && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-100 z-10">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
             <p className="text-xs font-medium text-slate-400">
@@ -124,7 +122,7 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
           </div>
         )}
 
-        {containerWidth > 0 && (
+        {mode === "pdfjs" && containerWidth > 0 && pdfFile && (
           <Document
             file={pdfFile}
             onLoadSuccess={handleDocumentLoadSuccess}
@@ -133,10 +131,6 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
             error={null}
             className="py-6"
           >
-            {/* Render only the current page — never the whole document at
-                once — and pass an explicit width so it's sized correctly
-                on the very first paint instead of popping in small then
-                rescaling. */}
             <Page
               key={pageNumber}
               pageNumber={pageNumber}
@@ -149,10 +143,19 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
             />
           </Document>
         )}
+
+        {mode === "iframe" && resolvedUrl && (
+          <iframe
+            src={`${resolvedUrl}#toolbar=0`}
+            title="Course PDF Document"
+            onLoad={handleIframeLoad}
+            className="w-full h-full min-h-[65vh] border-0 bg-white"
+          />
+        )}
       </div>
 
       {/* Pagination footer */}
-      {numPages && numPages > 1 && (
+      {mode === "pdfjs" && numPages && numPages > 1 && (
         <div className="flex items-center justify-center gap-4 py-3 border-t border-slate-200 bg-white shrink-0">
           <Button
             variant="ghost"
@@ -180,5 +183,9 @@ const InlinePdfViewer: React.FC<InlinePdfViewerProps> = ({
     </div>
   );
 };
+
+const InlinePdfViewer: React.FC<InlinePdfViewerProps> = (props) => (
+  <InlinePdfViewerInner key={props.fileUrl} {...props} />
+);
 
 export default InlinePdfViewer;
