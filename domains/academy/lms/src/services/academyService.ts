@@ -107,6 +107,38 @@ const extractThumbnailFile = (
   return data?.thumbnail instanceof File ? data.thumbnail : null;
 };
 
+const normalizeCourseListResponse = (
+  data:
+    | Course[]
+    | {
+        items?: Course[];
+        courses?: Course[];
+        total?: number;
+        page?: number;
+        pageSize?: number;
+        totalPages?: number;
+      },
+  defaultPageSize = 10,
+) => {
+  if (Array.isArray(data)) {
+    return {
+      courses: data as Course[],
+      total: data.length,
+      page: 1,
+      pageSize: data.length || defaultPageSize,
+      totalPages: 1,
+    };
+  }
+  const courses = (data?.items || data?.courses || []) as Course[];
+  return {
+    courses,
+    total: data?.total ?? courses.length,
+    page: data?.page || 1,
+    pageSize: data?.pageSize || defaultPageSize,
+    totalPages: data?.totalPages || 1,
+  };
+};
+
 export const academyService = {
   // Public Endpoints (Postman 1.9 - 1.13)
   getCourses: async (params?: {
@@ -117,50 +149,36 @@ export const academyService = {
     status?: string;
   }) => {
     const response = await api.get("/courses", { params });
-    const data = response.data;
-    // Backend may return a plain array OR a wrapped { items/courses, total } object
-    if (Array.isArray(data)) {
-      return { courses: data as Course[], total: data.length };
-    }
+    const normalized = normalizeCourseListResponse(
+      response.data,
+      params?.pageSize,
+    );
     return {
-      courses: (data as any).items || (data as any).courses || [],
-      total: (data as any).total || 0,
+      courses: normalized.courses,
+      total: normalized.total,
     };
   },
 
   getCoursesByCategory: async (
     category: string,
-    params?: { page?: number; pageSize?: number },
+    params?: { page?: number; pageSize?: number; status?: string },
   ) => {
-    const response = await api.get(`/courses/category/${category}`, {
-      params,
-    });
-    return {
-      courses: response.data.items || response.data.courses || [],
-      total: response.data.total || 0,
-      page: response.data.page || 1,
-      pageSize: response.data.pageSize || 10,
-      totalPages: response.data.totalPages || 1,
-    };
+    const response = await api.get(
+      `/courses/category/${encodeURIComponent(category)}`,
+      { params },
+    );
+    return normalizeCourseListResponse(response.data, params?.pageSize);
   },
 
   getCoursesByDifficulty: async (
     difficulty: string,
-    params?: { page?: number; pageSize?: number },
+    params?: { page?: number; pageSize?: number; status?: string },
   ) => {
     const response = await api.get(
-      `/courses/difficulty/${difficulty.toUpperCase()}`,
-      {
-        params,
-      },
+      `/courses/difficulty/${encodeURIComponent(difficulty.toUpperCase())}`,
+      { params },
     );
-    return {
-      courses: response.data.items || response.data.courses || [],
-      total: response.data.total || 0,
-      page: response.data.page || 1,
-      pageSize: response.data.pageSize || 10,
-      totalPages: response.data.totalPages || 1,
-    };
+    return normalizeCourseListResponse(response.data, params?.pageSize);
   },
 
   getCourseDetails: async (courseId: string) => {

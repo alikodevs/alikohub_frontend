@@ -21,6 +21,7 @@ import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { academyService } from "@/services/academyService";
 import { normalizeStorageUrl } from "@/lib/mediaUrl";
+import { resolveCoursePricing } from "@/lib/coursePricing";
 import { toast } from "sonner";
 import { DeleteConfirmationModal } from "@/features/instructor/components/DeleteConfirmationModal";
 import { CreateCohortModal } from "@/features/instructor/courses/components/CreateCohortModal";
@@ -449,7 +450,7 @@ const InstructorCourses = () => {
                           0}
                       </td>
                       <td className="px-6 py-3.5 text-sm text-slate-600">
-                        {course.isFree ? "Free" : `$${course.price}`}
+                        {resolveCoursePricing(course).formattedPrice}
                       </td>
                       <td className="px-6 py-3.5 text-sm text-slate-400">
                         {new Date(course.updatedAt).toLocaleDateString()}

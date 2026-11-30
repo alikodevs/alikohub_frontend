@@ -4,7 +4,6 @@ import {
   Clock,
   Star,
   Users,
-  BookOpen,
   ArrowRight,
   Sparkles,
 } from "lucide-react";
@@ -13,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { CourseThumbnail, detectDiscipline } from "@/components/shared/CourseThumbnail";
 import { normalizeStorageUrl } from "@/lib/mediaUrl";
+import { resolveCoursePricing } from "@/lib/coursePricing";
 
 export interface ExploreCourse {
   id: string | number;
@@ -29,6 +29,8 @@ export interface ExploreCourse {
   modulesCount?: number | null;
   lessonsCount?: number | null;
   price?: number | null;
+  priceInUsd?: number | null;
+  priceInEtb?: number | null;
   currency?: string | null;
   isFree?: boolean;
   shortDescription?: string | null;
@@ -40,6 +42,7 @@ export interface ExploreCourse {
   } | null;
   featured?: boolean;
   stateApproved?: boolean;
+  domain?: string | null;
   cohorts?: Array<{ id: number | string }>;
 }
 
@@ -78,7 +81,11 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
 
-  const discipline = detectDiscipline(course.category, course.title);
+  const detectedDiscipline = detectDiscipline(course.category, course.title);
+  const discipline =
+    course.domain === "HEALTH" && detectedDiscipline === "general"
+      ? "healthcare"
+      : detectedDiscipline;
   const badgeConfig = getDisciplineBadge(discipline);
 
   const rawThumbnail = normalizeStorageUrl(course.thumbnail);
@@ -100,17 +107,15 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
 
   const courseLink = `/courses/${course.id}`;
 
-  const isFreeCourse =
-    course.isFree || course.price === 0 || course.price === null;
+  const resolvedPricing = resolveCoursePricing(course);
+  const isFreeCourse = resolvedPricing.isFree;
   const isStateApproved = Boolean(course.stateApproved);
 
   const priceOrBadgeLabel = isFreeCourse
     ? "Free"
     : isStateApproved
     ? "State approved"
-    : course.price
-    ? `${course.currency || "$"}${course.price}`
-    : "Certificate";
+    : resolvedPricing.formattedPrice;
 
   const difficultyLabel = course.difficulty
     ? course.difficulty.charAt(0).toUpperCase() + course.difficulty.slice(1).toLowerCase()
@@ -125,7 +130,7 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
       aria-label={`Course: ${course.title}`}
     >
       {/* ── 1. Thumbnail Header (Subject-Colored Gradient or Real Image) ── */}
-      <div className="relative w-full h-28 sm:h-32 overflow-hidden bg-slate-100 flex items-center justify-center">
+      <div className="relative w-full aspect-video overflow-hidden bg-slate-100 flex items-center justify-center">
         <Link
           to={courseLink}
           tabIndex={-1}
@@ -137,8 +142,9 @@ export const ExploreCourseCard: React.FC<ExploreCourseCardProps> = ({
               src={rawThumbnail}
               alt={course.title}
               loading="lazy"
+              decoding="async"
               onError={() => setImgError(true)}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              className="w-full h-full object-cover object-center"
             />
           ) : (
             <CourseThumbnail
@@ -267,7 +273,7 @@ export const ExploreCourseCardSkeleton: React.FC<{
       )}
       aria-hidden="true"
     >
-      <Skeleton className="h-28 sm:h-32 w-full rounded-none" />
+      <Skeleton className="aspect-video w-full rounded-none" />
 
       <div className="p-4 sm:p-5 flex flex-col flex-1 space-y-3">
         <div className="flex items-center justify-between">

@@ -3,6 +3,7 @@ import type { Course } from "@/types/academy";
 import { CheckCircle, XCircle, BookOpen, AlertTriangle, Loader2, ShieldCheck } from "lucide-react";
 import { useCoursePublishChecks, isHealthCourse } from "@/hooks/useAcademy";
 import { normalizeStorageUrl } from "@/lib/mediaUrl";
+import { resolveCoursePricing } from "@/lib/coursePricing";
 
 interface ReviewCourseModalProps {
   course: Course | null;
@@ -118,7 +119,7 @@ const ReviewCourseModal: React.FC<ReviewCourseModalProps> = ({
                 Price
               </span>
               <span className="font-semibold text-emerald-600 dark:text-emerald-400 transition-colors duration-300">
-                {course.price && course.price > 0 ? `$${course.price}` : "Free"}
+                {resolveCoursePricing(course).formattedPrice}
               </span>
             </div>
           </div>

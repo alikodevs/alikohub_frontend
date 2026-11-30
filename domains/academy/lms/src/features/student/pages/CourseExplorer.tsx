@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   Search,
-  X,
   RotateCcw,
   BookOpen,
 } from "lucide-react";
@@ -14,19 +13,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import StudentLayout from "@/features/student/components/StudentLayout";
-import {
-  useCourses,
-  useCoursesByCategory,
-  useCoursesByDifficulty,
-} from "@/hooks/useAcademy";
+import { isHealthCourse, useCourses } from "@/hooks/useAcademy";
 import { useSearchParams } from "react-router-dom";
 import { useCourseSEO } from "@/hooks/useCourseSEO";
 import {
   ExploreCourseCard,
   ExploreCourseCardSkeleton,
+  type ExploreCourse,
 } from "@/features/student/components/ExploreCourseCard";
 import { detectDiscipline } from "@/components/shared/CourseThumbnail";
 import { cn } from "@/lib/utils";
+
+type ExplorerCourse = ExploreCourse & {
+  targetLevel?: string | null;
+};
 
 const streamConfigs = [
   { key: "All", label: "All" },
@@ -37,10 +37,36 @@ const streamConfigs = [
 
 const levels = ["All levels", "Beginner", "Intermediate", "Advanced"];
 
+function normalizeStreamParam(value?: string | null): string {
+  const normalized = (value || "").trim().toLowerCase();
+  if (!normalized) return "All";
+  if (normalized === "health" || normalized === "healthcare") return "Health";
+  if (normalized === "technology" || normalized === "tech") return "Technology";
+  if (normalized === "stem") return "STEM";
+  return "All";
+}
+
+function matchesCourseStream(course: ExplorerCourse, stream: string): boolean {
+  if (stream === "All") return true;
+  const discipline = detectDiscipline(course?.category, course?.title);
+  if (stream === "Health") {
+    return (
+      isHealthCourse(course) ||
+      discipline === "healthcare" ||
+      discipline === "nutrition"
+    );
+  }
+  if (stream === "Technology") return discipline === "technology";
+  if (stream === "STEM") return discipline === "stem" || discipline === "safety";
+  return true;
+}
+
 export const CourseExplorer = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("search") || "");
-  const [activeStream, setActiveStream] = useState("All");
+  const [activeStream, setActiveStream] = useState(() =>
+    normalizeStreamParam(searchParams.get("category") || searchParams.get("stream")),
+  );
   const [activeLevel, setActiveLevel] = useState("All levels");
 
   useCourseSEO({
@@ -53,91 +79,60 @@ export const CourseExplorer = () => {
   useEffect(() => {
     const q = searchParams.get("search");
     if (q) setSearch(q);
+    const paramStream = searchParams.get("category") || searchParams.get("stream");
+    if (paramStream) {
+      setActiveStream(normalizeStreamParam(paramStream));
+    }
   }, [searchParams]);
 
-  // Fetch all published courses
-  const { data: allCoursesData, isLoading: isLoadingAll } = useCourses(
-    { status: "PUBLISHED", page: 1, pageSize: 50 },
-    { enabled: activeStream === "All" && activeLevel === "All levels" }
-  );
+  // Fetch the full published catalog so client-side stream, difficulty, and search filters combine reliably
+  const { data: allCoursesData, isLoading } = useCourses({
+    status: "PUBLISHED",
+    page: 1,
+    pageSize: 100,
+  });
 
-  // Fetch courses by category
-  const { data: categoryCoursesData, isLoading: isLoadingCategory } =
-    useCoursesByCategory(
-      activeStream !== "All" ? activeStream : "",
-      { page: 1, pageSize: 50 },
-      { enabled: activeStream !== "All" && activeLevel === "All levels" }
+  const courses: ExplorerCourse[] = useMemo(() => {
+    if (Array.isArray(allCoursesData)) return allCoursesData as ExplorerCourse[];
+    return (
+      (allCoursesData as { courses?: ExplorerCourse[] } | undefined)?.courses ||
+      []
     );
-
-  // Fetch courses by difficulty
-  const { data: difficultyCoursesData, isLoading: isLoadingDifficulty } =
-    useCoursesByDifficulty(
-      activeLevel !== "All levels" ? activeLevel : "",
-      { page: 1, pageSize: 50 },
-      { enabled: activeLevel !== "All levels" && activeStream === "All" }
-    );
-
-  // Determine active dataset
-  let rawData: any;
-  let isLoading = false;
-
-  if (activeStream !== "All" && activeLevel !== "All levels") {
-    rawData = categoryCoursesData;
-    isLoading = isLoadingCategory;
-  } else if (activeStream !== "All") {
-    rawData = categoryCoursesData;
-    isLoading = isLoadingCategory;
-  } else if (activeLevel !== "All levels") {
-    rawData = difficultyCoursesData;
-    isLoading = isLoadingDifficulty;
-  } else {
-    rawData = allCoursesData;
-    isLoading = isLoadingAll;
-  }
-
-  const courses: any[] = Array.isArray(rawData)
-    ? rawData
-    : (rawData as any)?.courses || [];
+  }, [allCoursesData]);
 
   // Compute counts by discipline
   const counts = useMemo(() => {
-    const list = Array.isArray(allCoursesData)
-      ? allCoursesData
-      : (allCoursesData as any)?.courses || courses;
-
     let health = 0;
     let tech = 0;
     let stem = 0;
 
-    list.forEach((c: any) => {
-      const d = detectDiscipline(c.category, c.title);
-      if (d === "healthcare" || d === "nutrition") health++;
-      else if (d === "technology") tech++;
-      else if (d === "stem" || d === "safety") stem++;
+    courses.forEach((c) => {
+      if (matchesCourseStream(c, "Health")) health++;
+      else if (matchesCourseStream(c, "Technology")) tech++;
+      else if (matchesCourseStream(c, "STEM")) stem++;
     });
 
     return {
-      all: list.length || 38,
-      health: health || 18,
-      tech: tech || 11,
-      stem: stem || 9,
+      all: courses.length,
+      health,
+      tech,
+      stem,
     };
-  }, [allCoursesData, courses]);
+  }, [courses]);
 
   // Filtered and sorted courses
   const filtered = useMemo(() => {
-    let result = courses.filter((c: any) => {
-      // Stream filter
-      if (activeStream !== "All") {
-        const d = detectDiscipline(c.category, c.title);
-        if (activeStream === "Health" && d !== "healthcare" && d !== "nutrition") return false;
-        if (activeStream === "Technology" && d !== "technology") return false;
-        if (activeStream === "STEM" && d !== "stem" && d !== "safety") return false;
+    return courses.filter((c) => {
+      if (!matchesCourseStream(c, activeStream)) {
+        return false;
       }
 
       // Difficulty level filter
       if (activeLevel !== "All levels") {
-        if ((c.difficulty || "").toUpperCase() !== activeLevel.toUpperCase()) {
+        const courseDifficulty = String(
+          c.difficulty || c.targetLevel || "",
+        ).toUpperCase();
+        if (courseDifficulty !== activeLevel.toUpperCase()) {
           return false;
         }
       }
@@ -147,14 +142,14 @@ export const CourseExplorer = () => {
       if (q) {
         const matchTitle = (c.title || "").toLowerCase().includes(q);
         const matchCat = (c.category || "").toLowerCase().includes(q);
-        const matchDesc = (c.shortDescription || c.description || "").toLowerCase().includes(q);
+        const matchDesc = (c.shortDescription || c.description || "")
+          .toLowerCase()
+          .includes(q);
         if (!matchTitle && !matchCat && !matchDesc) return false;
       }
 
       return true;
     });
-
-    return result;
   }, [courses, activeStream, activeLevel, search]);
 
   const hasActiveFilters =
@@ -162,13 +157,29 @@ export const CourseExplorer = () => {
     activeLevel !== "All levels" ||
     search.trim().length > 0;
 
+  const handleStreamChange = (stream: string) => {
+    setActiveStream(stream);
+    if (searchParams.get("category") || searchParams.get("stream")) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("category");
+      nextParams.delete("stream");
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
+
   const handleResetFilters = () => {
     setActiveStream("All");
     setActiveLevel("All levels");
     setSearch("");
-    if (searchParams.get("search")) {
+    if (
+      searchParams.get("search") ||
+      searchParams.get("category") ||
+      searchParams.get("stream")
+    ) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("search");
+      nextParams.delete("category");
+      nextParams.delete("stream");
       setSearchParams(nextParams, { replace: true });
     }
   };
@@ -295,7 +306,7 @@ export const CourseExplorer = () => {
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setActiveStream(key)}
+                    onClick={() => handleStreamChange(key)}
                     className={cn(
                       "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs",
                       isSelected
@@ -385,7 +396,7 @@ export const CourseExplorer = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filtered.map((course: any) => (
+                {filtered.map((course) => (
                   <ExploreCourseCard key={course.id} course={course} />
                 ))}
               </div>

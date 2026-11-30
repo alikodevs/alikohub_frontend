@@ -111,13 +111,13 @@ const InstructorCourseEditor = () => {
   const [initialExerciseTitle, setInitialExerciseTitle] = useState<string>("");
   const [previewContent, setPreviewContent] = useState<any>(null);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
+  );
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setIsSidebarOpen(true);
-      }
+      setIsSidebarOpen(window.innerWidth >= 1024);
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -658,7 +658,7 @@ const InstructorCourseEditor = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] flex flex-col h-screen overflow-hidden text-slate-200">
+    <div className="min-h-screen bg-slate-50 flex flex-col h-screen overflow-hidden text-foreground">
       <header className="h-auto min-h-[56px] md:h-[68px] flex items-center justify-between px-3 md:px-6 border-b border-slate-200 z-50 bg-white text-slate-900 shrink-0 gap-2 flex-wrap py-2 md:py-0">
         <div className="flex items-center gap-2 md:gap-5 min-w-0 flex-1">
           <button
@@ -733,7 +733,8 @@ const InstructorCourseEditor = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {}}
+            disabled={!isEdit}
+            onClick={() => isEdit && id && navigate(`/courses/${id}`)}
             className="gap-2 font-medium h-8 md:h-9 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors px-2 md:px-3"
           >
             <Eye className="w-4 h-4" />{" "}
@@ -985,7 +986,7 @@ const InstructorCourseEditor = () => {
 
         {isSidebarOpen && (
           <div
-            className="fixed inset-0 bg-slate-900/10 backdrop-blur-[1px] z-30 lg:hidden"
+            className="fixed inset-0 bg-slate-900/20 z-30 lg:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}

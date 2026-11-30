@@ -88,18 +88,18 @@ const LmsNavbar = () => {
 
   return (
     <nav className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border shadow-sm">
-      <div className="section-container flex items-center justify-between h-16 md:h-20 md:grid md:grid-cols-3">
-        <div className="flex justify-start">
+      <div className="section-container flex items-center justify-between gap-4 h-16 md:h-20">
+        <div className="flex items-center shrink-0">
           <Link to="/dashboard" className="flex items-center">
             <img
               src={logoLms}
               alt="Aliko Academy LMS"
-              className="h-6 md:h-10 w-auto object-contain"
+              className="h-7 sm:h-8 lg:h-10 w-auto object-contain"
             />
           </Link>
         </div>
 
-        <div className="hidden md:flex justify-center gap-8">
+        <div className="hidden lg:flex items-center justify-center gap-6 xl:gap-8">
           {lmsLinks.map((link) =>
             link.external ? (
               <a
@@ -107,7 +107,7 @@ const LmsNavbar = () => {
                 href={link.to}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-sm font-medium text-muted-foreground hover:text-primary"
+                className="text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-primary transition-colors"
               >
                 {link.label}
               </a>
@@ -115,7 +115,7 @@ const LmsNavbar = () => {
               <Link
                 key={link.to}
                 to={link.to}
-                className={`text-sm font-medium hover:text-primary ${
+                className={`text-sm font-medium whitespace-nowrap hover:text-primary transition-colors ${
                   location.pathname === link.to
                     ? "text-primary"
                     : "text-muted-foreground"
@@ -127,16 +127,16 @@ const LmsNavbar = () => {
           )}
         </div>
 
-        <div className="hidden md:flex justify-end items-center gap-3">
+        <div className="hidden lg:flex justify-end items-center gap-3 shrink-0">
           {isInstructor ? (
             <Button
               variant="outline"
               size="sm"
               onClick={handleSwitchRole}
               disabled={isSwitching}
-              className="gap-2 border-primary/20 text-primary cursor-pointer shadow-sm"
+              className="gap-2 border-primary/20 text-primary cursor-pointer shadow-sm whitespace-nowrap"
             >
-              <Repeat className="w-4 h-4" />
+              <Repeat className="w-4 h-4 shrink-0" />
               Switch to Instructor
             </Button>
           ) : isOnApplyPage ? (
@@ -144,9 +144,9 @@ const LmsNavbar = () => {
               variant="outline"
               size="sm"
               onClick={() => navigate("/dashboard")}
-              className="gap-2 border-primary/20 text-primary hover:bg-primary/5 shadow-sm"
+              className="gap-2 border-primary/20 text-primary hover:bg-primary/5 shadow-sm whitespace-nowrap"
             >
-              <GraduationCap className="w-4 h-4" />
+              <GraduationCap className="w-4 h-4 shrink-0" />
               Switch to Student
             </Button>
           ) : isPending ? (
@@ -154,9 +154,9 @@ const LmsNavbar = () => {
               variant="outline"
               size="sm"
               disabled
-              className="gap-2 border-border text-muted-foreground shadow-sm"
+              className="gap-2 border-border text-muted-foreground shadow-sm whitespace-nowrap"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4 shrink-0" />
               Application pending
             </Button>
           ) : (
@@ -164,10 +164,10 @@ const LmsNavbar = () => {
               variant="outline"
               size="sm"
               asChild
-              className="gap-2 border-primary/20 text-primary hover:bg-primary/5 shadow-sm"
+              className="gap-2 border-primary/20 text-primary hover:bg-primary/5 shadow-sm whitespace-nowrap"
             >
               <Link to="/instructor/apply">
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4 shrink-0" />
                 Apply for instructor
               </Link>
             </Button>
@@ -175,10 +175,13 @@ const LmsNavbar = () => {
 
           <div className="relative" ref={profileRef}>
             <button
+              type="button"
               onClick={() => setProfileOpen(!profileOpen)}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted transition-colors"
+              aria-expanded={profileOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-muted transition-colors"
             >
-              <Avatar className="h-8 w-8 border border-border">
+              <Avatar className="h-8 w-8 border border-border shrink-0">
                 <AvatarImage
                   src={user?.profilePicture || undefined}
                   alt={user?.firstname}
@@ -187,10 +190,10 @@ const LmsNavbar = () => {
                   {userInitials}
                 </AvatarFallback>
               </Avatar>
-              <span className="text-sm font-medium text-foreground">
+              <span className="text-sm font-medium text-foreground max-w-[140px] xl:max-w-[180px] truncate">
                 {user ? `${user.firstname} ${user.lastname}` : "Student"}
               </span>
-              <ChevronDown className="w-3 h-3 text-muted-foreground" />
+              <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
             </button>
 
             {profileOpen && (
@@ -295,8 +298,11 @@ const LmsNavbar = () => {
         </div>
 
         <button
-          className="md:hidden text-foreground"
+          type="button"
+          className="lg:hidden p-2 -mr-2 rounded-lg text-foreground hover:bg-muted transition-colors"
           onClick={() => setOpen(!open)}
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-expanded={open}
         >
           {open ? <X size={24} /> : <Menu size={24} />}
         </button>
@@ -305,35 +311,91 @@ const LmsNavbar = () => {
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
+            exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="md:hidden absolute top-full left-0 right-0 bg-background/95 backdrop-blur-md border-b border-border px-4 py-6 shadow-xl space-y-4 z-50 overflow-y-auto max-h-[calc(100vh-4rem)]"
+            className="lg:hidden absolute top-full left-0 right-0 bg-background/95 backdrop-blur-md border-b border-border px-4 sm:px-6 py-5 shadow-xl space-y-4 z-50 overflow-y-auto max-h-[calc(100vh-4rem)]"
           >
-            {lmsLinks.map((link) =>
-              link.external ? (
-                <a
-                  key={link.to}
-                  href={link.to}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setOpen(false)}
-                  className="block py-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-                >
-                  {link.label}
-                </a>
-              ) : (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  onClick={() => setOpen(false)}
-                  className="block py-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-                >
-                  {link.label}
-                </Link>
-              ),
-            )}
+            {/* User Identity Banner */}
+            <div className="flex items-center gap-3 pb-3 border-b border-border/60">
+              <Avatar className="h-10 w-10 border border-border shrink-0">
+                <AvatarImage
+                  src={user?.profilePicture || undefined}
+                  alt={user?.firstname}
+                />
+                <AvatarFallback className="bg-primary/10 text-primary font-bold">
+                  {userInitials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground truncate">
+                  {user ? `${user.firstname} ${user.lastname}` : "Student"}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {user?.email || "student@alikohub.com"}
+                </p>
+              </div>
+            </div>
+
+            {/* Primary Navigation */}
+            <div className="space-y-1">
+              {lmsLinks.map((link) =>
+                link.external ? (
+                  <a
+                    key={link.to}
+                    href={link.to}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted/60 transition-colors"
+                  >
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link
+                    key={link.to}
+                    to={link.to}
+                    onClick={() => setOpen(false)}
+                    className={`block px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      location.pathname === link.to
+                        ? "text-primary bg-primary/10"
+                        : "text-muted-foreground hover:text-primary hover:bg-muted/60"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                ),
+              )}
+            </div>
+
+            {/* Account & Admissions Shortcuts */}
+            <div className="pt-2 border-t border-border/60 space-y-1">
+              <Link
+                to="/profile"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted transition-colors"
+              >
+                <User className="w-4 h-4 shrink-0" /> Profile
+              </Link>
+              <Link
+                to="/admissions"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted transition-colors"
+              >
+                <FileCheck2 className="w-4 h-4 text-primary shrink-0" />{" "}
+                Admissions Clearance
+              </Link>
+              <Link
+                to="/orientation"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted transition-colors"
+              >
+                <GraduationCap className="w-4 h-4 text-[#D77510] shrink-0" />{" "}
+                Orientation Checklist
+              </Link>
+            </div>
+
             {isInstructor ? (
               <div className="pt-2">
                 <Button
@@ -393,7 +455,7 @@ const LmsNavbar = () => {
                 </Button>
               </div>
             )}
-            <div className="flex gap-4 pt-4 border-t border-border/50">
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-border/50">
               <Button
                 variant="ghost"
                 size="sm"

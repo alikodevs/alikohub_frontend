@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useCreateCourse, useImportWabonsTemplate } from "@/hooks/useAcademy";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
@@ -129,6 +130,7 @@ const InstructorCreateCourse = () => {
     estimatedTime: "",
     targetLevel: "Beginner",
     createDefaultCohort: false,
+    useWabonTemplate: false,
     price: "",
     priceInUsd: "",
     thumbnail: null as File | null,
@@ -215,13 +217,21 @@ const InstructorCreateCourse = () => {
     }
   };
 
+  const isSubmitting =
+    createCourseMutation.isPending || importTemplateMutation.isPending;
+
   const handleFinalCreate = async () => {
+    setError(null);
+    const applyWabonTemplate =
+      formData.domain === "HEALTH" && formData.useWabonTemplate;
+
     const payload = {
       title: formData.title.trim(),
       shortDescription: formData.shortDescription.trim(),
       longDescription: formData.longDescription.trim(),
       category: formData.category,
       domain: formData.domain,
+      ...(applyWabonTemplate ? { regulatoryBody: "WABON" } : {}),
       price: formData.price ? Number(formData.price) : 0,
       priceInUsd: formData.priceInUsd ? Number(formData.priceInUsd) : 0,
       status: "DRAFT",
@@ -236,18 +246,28 @@ const InstructorCreateCourse = () => {
       ...(formData.thumbnail ? { thumbnail: formData.thumbnail } : {}),
     };
 
-    createCourseMutation.mutate(payload, {
-      onSuccess: (newCourse) => {
-        toast.success("Course shell created successfully!");
-        navigate(`/instructor/courses/${newCourse.id}`);
-      },
-      onError: (err: any) => {
-        setError(
-          err.response?.data?.message ||
-            "Failed to create course. Please try again.",
-        );
-      },
-    });
+    try {
+      const newCourse = await createCourseMutation.mutateAsync(payload);
+
+      if (applyWabonTemplate) {
+        try {
+          await importTemplateMutation.mutateAsync({
+            courseId: Number(newCourse.id),
+          });
+        } catch {
+          // useImportWabonsTemplate already surfaces the error toast; proceed to the saved draft course
+          navigate(`/instructor/courses/${newCourse.id}`);
+          return;
+        }
+      }
+
+      navigate(`/instructor/courses/${newCourse.id}`);
+    } catch (err: unknown) {
+      const apiMessage = (
+        err as { response?: { data?: { message?: string } } }
+      )?.response?.data?.message;
+      setError(apiMessage || "Failed to create course. Please try again.");
+    }
   };
 
   return (
@@ -339,15 +359,17 @@ const InstructorCreateCourse = () => {
                       <Label htmlFor="category">Category</Label>
                       <Select
                         value={formData.category}
-                        onValueChange={(v) =>
+                        onValueChange={(v) => {
+                          const nextDomain =
+                            v.toLowerCase() === "health" ? "HEALTH" : "GENERAL";
                           handleUpdateField({
                             category: v,
-                            domain:
-                              v.toLowerCase() === "health"
-                                ? "HEALTH"
-                                : "GENERAL",
-                          })
-                        }
+                            domain: nextDomain,
+                            ...(nextDomain !== "HEALTH"
+                              ? { useWabonTemplate: false }
+                              : {}),
+                          });
+                        }}
                       >
                         <SelectTrigger id="category" className="mt-1.5">
                           <SelectValue placeholder="Select a category" />
@@ -367,7 +389,12 @@ const InstructorCreateCourse = () => {
                       <Select
                         value={formData.domain}
                         onValueChange={(v: "HEALTH" | "GENERAL") =>
-                          handleUpdateField({ domain: v })
+                          handleUpdateField({
+                            domain: v,
+                            ...(v !== "HEALTH"
+                              ? { useWabonTemplate: false }
+                              : {}),
+                          })
                         }
                       >
                         <SelectTrigger id="domain" className="mt-1.5">
@@ -386,46 +413,36 @@ const InstructorCreateCourse = () => {
                   </div>
 
                   {formData.domain === "HEALTH" && (
-                    <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-blue-900">
-                          WABON 9-Unit + Orientation Template
-                        </p>
-                        <p className="text-xs text-blue-700 mt-0.5">
-                          Auto-create a compliant HEALTH draft pre-populated with
-                          Module 0 (Orientation) and Units 1–9.
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={importTemplateMutation.isPending}
-                        onClick={() => {
-                          importTemplateMutation.mutate(
-                            {
-                              title:
-                                formData.title.trim() ||
-                                "WABON CNA Nursing Assistant Program",
-                            },
-                            {
-                              onSuccess: (res: any) => {
-                                const newId = res?.id || res?.course?.id;
-                                if (newId) {
-                                  navigate(`/instructor/courses/${newId}`);
-                                } else {
-                                  navigate("/instructor/courses");
-                                }
-                              },
-                            },
-                          );
-                        }}
-                        className="shrink-0 border-blue-300 text-blue-800 hover:bg-blue-100"
+                    <div
+                      className={`p-4 rounded-xl border transition-colors flex items-start gap-3.5 ${
+                        formData.useWabonTemplate
+                          ? "border-blue-400 bg-blue-50"
+                          : "border-blue-200 bg-blue-50/70 hover:bg-blue-50"
+                      }`}
+                    >
+                      <Checkbox
+                        id="useWabonTemplate"
+                        checked={formData.useWabonTemplate}
+                        onCheckedChange={(checked) =>
+                          handleUpdateField({
+                            useWabonTemplate: Boolean(checked),
+                          })
+                        }
+                        className="mt-0.5 border-blue-400 data-[state=checked]:bg-blue-700 data-[state=checked]:border-blue-700"
+                      />
+                      <label
+                        htmlFor="useWabonTemplate"
+                        className="space-y-1 cursor-pointer flex-1"
                       >
-                        {importTemplateMutation.isPending
-                          ? "Importing..."
-                          : "Import WABON Template"}
-                      </Button>
+                        <p className="text-sm font-semibold text-blue-900 leading-none">
+                          Use WABON 9-Unit + Orientation Template
+                        </p>
+                        <p className="text-xs text-blue-700 leading-relaxed">
+                          Pre-populate this course with Module 0 (Orientation),
+                          Units 1–9, and Modules 10–12 when you finish setup and
+                          create the course.
+                        </p>
+                      </label>
                     </div>
                   )}
 
@@ -803,8 +820,12 @@ const InstructorCreateCourse = () => {
                       <span className="font-semibold text-foreground">
                         Draft
                       </span>{" "}
-                      mode. You can then add modules, video lessons, and your
-                      full curriculum in the Course Manager.
+                      mode
+                      {formData.domain === "HEALTH" && formData.useWabonTemplate
+                        ? " with the WABON 9-Unit + Orientation curriculum pre-populated"
+                        : ""}
+                      . You can customize modules, video lessons, and assessments
+                      in the Course Manager.
                     </p>
                   </div>
                 </div>
@@ -839,6 +860,15 @@ const InstructorCreateCourse = () => {
                       done: formData.outcomes.length >= 1,
                       label: "Learning outcomes added",
                     },
+                    ...(formData.domain === "HEALTH" &&
+                    formData.useWabonTemplate
+                      ? [
+                          {
+                            done: true,
+                            label: "WABON 9-Unit + Orientation template enabled",
+                          },
+                        ]
+                      : []),
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-3 text-sm">
                       <div
@@ -872,7 +902,7 @@ const InstructorCreateCourse = () => {
           <Button
             variant="ghost"
             onClick={handleBack}
-            disabled={activeStep === 1 || createCourseMutation.isPending}
+            disabled={activeStep === 1 || isSubmitting}
             className="gap-2 text-muted-foreground"
           >
             <ArrowLeft className="w-4 h-4" /> Back
@@ -885,11 +915,15 @@ const InstructorCreateCourse = () => {
           ) : (
             <Button
               onClick={handleNext}
-              disabled={createCourseMutation.isPending}
+              disabled={isSubmitting}
               className="gap-2"
             >
               <Rocket className="w-4 h-4" />
-              {createCourseMutation.isPending ? "Creating..." : "Create Course"}
+              {createCourseMutation.isPending
+                ? "Creating..."
+                : importTemplateMutation.isPending
+                  ? "Applying WABON Template..."
+                  : "Create Course"}
             </Button>
           )}
         </div>

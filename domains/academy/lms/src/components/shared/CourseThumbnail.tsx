@@ -88,7 +88,11 @@ export function detectDiscipline(category?: string | null, title?: string | null
     text.includes("phlebotomy") ||
     text.includes("health") ||
     text.includes("infection") ||
-    text.includes("clinic")
+    text.includes("clinic") ||
+    text.includes("medical") ||
+    text.includes("caregiver") ||
+    text.includes("bls") ||
+    text.includes("cpr")
   ) {
     return "healthcare";
   }
