@@ -12,7 +12,26 @@ import {
   isHealthCourse,
 } from "@/hooks/useAcademy";
 import { useMyTransactions } from "@/features/student/hooks/usePayment";
-import { useOrientationStatus } from "@/features/orientation/hooks/useOrientation";
+import {
+  useOrientationStatus,
+  useUpdateOrientationItemMutation,
+} from "@/features/orientation/hooks/useOrientation";
+import {
+  OrientationItemAgreementCard,
+  type LessonSubChecklistItem,
+} from "@/features/orientation/components/OrientationItemAgreementCard";
+import {
+  countCompletedOrientationItems,
+  extractLessonChecklistContents,
+  extractLessonOrientationConfig,
+  extractOrientationChecklistMap,
+  getMergedOrientationChecklistItems,
+  getTotalOrientationItemsCount,
+  isChecklistContent,
+  isOrientationModuleLike,
+  mapModuleZeroLessonsToOrientationKeys,
+  type OrientationCode,
+} from "@/features/orientation/utils";
 import { useMyAdmissionsApplication } from "@/features/admissions/hooks/useAdmissions";
 
 import { academyService } from "@/services/academyService";
@@ -40,6 +59,7 @@ import {
   AlertTriangle,
   MessageSquare,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import PdfViewer from "./components/PdfViewer";
 import InlinePdfViewer from "./components/InlinePdfViewer";
@@ -125,6 +145,7 @@ const LmsLearn = () => {
   const { data: analytics } = useStudentAnalytics();
   const markCompleteMutation = useMarkLessonComplete();
   const updateContentMutation = useUpdateContentProgress();
+  const updateOrientationItemMutation = useUpdateOrientationItemMutation();
   const [completedContents, setCompletedContents] = useState<Set<string>>(
     new Set(),
   );
@@ -174,13 +195,32 @@ const LmsLearn = () => {
 
   const { data: myTransactions } = useMyTransactions();
 
-  const enrollment = enrollments?.find(
-    (e) =>
-      String(e.courseId) === String(id) || String(e.course?.id) === String(id),
-  );
+  const enrollment = useMemo(() => {
+    if (!enrollments?.length || !id) return undefined;
+    const matches = enrollments.filter((e) => {
+      const directId = e.courseId ?? e.course?.id;
+      const cohortCourseId = e.cohort?.courseId ?? e.cohort?.course?.id;
+      return (
+        String(directId) === String(id) ||
+        String(cohortCourseId) === String(id)
+      );
+    });
+    if (!matches.length) return undefined;
+    return (
+      matches.find(
+        (e) =>
+          (e.status === "ACTIVE" || e.status === "COMPLETED") &&
+          Boolean(e.cohortId || e.cohort?.id),
+      ) ||
+      matches.find((e) => e.status === "ACTIVE" || e.status === "COMPLETED") ||
+      matches[0]
+    );
+  }, [enrollments, id]);
 
   // Cross-check: a COMPLETED transaction for this course means the admin approved payment
-  const hasCompletedTransaction = myTransactions?.some(
+  const hasCompletedTransaction = (
+    Array.isArray(myTransactions) ? myTransactions : []
+  ).some(
     (tx: any) =>
       tx.status === "COMPLETED" &&
       (tx.metadata as any)?.courseId === Number(id),
@@ -191,7 +231,11 @@ const LmsLearn = () => {
       (enrollment.status === "ACTIVE" || enrollment.status === "COMPLETED")) ||
     hasCompletedTransaction;
 
-  const isHealth = useMemo(() => isHealthCourse(course), [course]);
+  const isHealth = useMemo(
+    () =>
+      isHealthCourse(course || enrollment?.course || enrollment?.cohort?.course),
+    [course, enrollment],
+  );
 
   const rawCohortId = enrollment?.cohortId || enrollment?.cohort?.id;
   const cohortId = rawCohortId ? Number(rawCohortId) : null;
@@ -214,6 +258,15 @@ const LmsLearn = () => {
   );
   const { data: myAdmissionsApp } = useMyAdmissionsApplication(
     isHealth && cohortId && !isPrivilegedReviewer ? cohortId : null,
+  );
+
+  const orientationChecklistMap = useMemo(
+    () => extractOrientationChecklistMap(orientationStatus),
+    [orientationStatus],
+  );
+  const orientationCompletedCount = useMemo(
+    () => countCompletedOrientationItems(orientationStatus),
+    [orientationStatus],
   );
 
   const isOrientationComplete =
@@ -260,11 +313,36 @@ const LmsLearn = () => {
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
   const [quizScore, setQuizScore] = useState(0);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
-  const [isExamAttested, setIsExamAttested] = useState(false);
-  const [attestationChecked, setAttestationChecked] = useState(false);
+  const [attestedQuizKeys, setAttestedQuizKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const [attestationCheckedKeys, setAttestationCheckedKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const [examSessionsByKey, setExamSessionsByKey] = useState<
+    Record<string, string | number>
+  >({});
+  const [isStartingExam, setIsStartingExam] = useState(false);
+  const [updatingOrientationCode, setUpdatingOrientationCode] =
+    useState<OrientationCode | null>(null);
+  const [togglingChecklistContentId, setTogglingChecklistContentId] = useState<
+    string | null
+  >(null);
   const [tabSwitchViolations, setTabSwitchViolations] = useState(0);
-  const [examSessionId, setExamSessionId] = useState<string | number | null>(null);
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null);
+
+  const currentQuizKey = activeLessonId
+    ? `${activeLessonId}:${activeItemId ?? ""}`
+    : null;
+  const isExamAttested = Boolean(
+    currentQuizKey && (quizSubmitted || attestedQuizKeys[currentQuizKey]),
+  );
+  const attestationChecked = Boolean(
+    currentQuizKey && attestationCheckedKeys[currentQuizKey],
+  );
+  const examSessionId = currentQuizKey
+    ? (examSessionsByKey[currentQuizKey] ?? null)
+    : null;
   const [watchedVideos, setWatchedVideos] = useState<Set<string | number>>(new Set());
   const [activeLessonSeconds, setActiveLessonSeconds] = useState(0);
   const pendingSeatSecondsRef = useRef(0);
@@ -301,11 +379,122 @@ const LmsLearn = () => {
   }, [course?.modules, isHealth]);
 
   const hasModuleZero = useMemo(() => {
-    return orderedModules.some(
-      (m: any) =>
-        m.unitNumber === 0 || m.order === 0 || /orientation/i.test(m.title || ""),
-    );
+    return orderedModules.some((m) => isOrientationModuleLike(m));
   }, [orderedModules]);
+
+  const moduleZeroLessons = useMemo(
+    () =>
+      orderedModules.find((m) => isOrientationModuleLike(m))?.lessons || [],
+    [orderedModules],
+  );
+
+  const {
+    orientationItemKeyByLessonId,
+    orientationCompletedLessonIds,
+    orientationMappedContentIds,
+    orientationCompletedContentIds,
+  } = useMemo(() => {
+    const keyMap = new Map<string, OrientationCode>();
+    const lessonIds = new Set<string>();
+    const mappedContentIds = new Set<string>();
+    const contentIds = new Set<string>();
+
+    orderedModules.forEach((mod) => {
+      const modIsOrientation = isOrientationModuleLike(mod);
+      if (modIsOrientation) {
+        const { codeByLessonId } = mapModuleZeroLessonsToOrientationKeys(
+          mod.lessons as any[],
+        );
+        (mod.lessons || []).forEach((lesson) => {
+          const lessonKey = String(lesson.id);
+          const itemKey = codeByLessonId.get(lessonKey);
+          if (!itemKey) return;
+          keyMap.set(lessonKey, itemKey);
+
+          (lesson.contents || []).forEach((c) => {
+            if (c?.id != null && !isChecklistContent(c)) {
+              mappedContentIds.add(String(c.id));
+            }
+          });
+
+          if (orientationChecklistMap[itemKey]) {
+            lessonIds.add(lessonKey);
+            (lesson.contents || []).forEach((c) => {
+              if (c?.id != null && !isChecklistContent(c)) {
+                contentIds.add(String(c.id));
+              }
+            });
+          }
+        });
+        return;
+      }
+
+      const sortedLessons = [...(mod.lessons || [])].sort(
+        (a, b) => Number(a.order ?? 0) - Number(b.order ?? 0),
+      );
+      const { codeByLessonId } =
+        mapModuleZeroLessonsToOrientationKeys(sortedLessons as any[]);
+
+      sortedLessons.forEach((lesson) => {
+        if (!lesson?.isOrientationLesson) return;
+        const lessonKey = String(lesson.id);
+        const itemKey = codeByLessonId.get(lessonKey);
+        if (!itemKey) return;
+        keyMap.set(lessonKey, itemKey);
+
+        (lesson.contents || []).forEach((c) => {
+          if (c?.id != null && !isChecklistContent(c)) {
+            mappedContentIds.add(String(c.id));
+          }
+        });
+
+        if (orientationChecklistMap[itemKey]) {
+          lessonIds.add(lessonKey);
+          (lesson.contents || []).forEach((c) => {
+            if (c?.id != null && !isChecklistContent(c)) {
+              contentIds.add(String(c.id));
+            }
+          });
+        }
+      });
+    });
+
+    return {
+      orientationItemKeyByLessonId: keyMap,
+      orientationCompletedLessonIds: lessonIds,
+      orientationMappedContentIds: mappedContentIds,
+      orientationCompletedContentIds: contentIds,
+    };
+  }, [orderedModules, orientationChecklistMap]);
+
+  const hasCohortOrientationTruth = Boolean(
+    isHealth && cohortId && !isPrivilegedReviewer && orientationStatus,
+  );
+  const activeOrientationItemKey = activeLessonId
+    ? orientationItemKeyByLessonId.get(String(activeLessonId))
+    : undefined;
+  const mergedOrientationItems = useMemo(
+    () =>
+      getMergedOrientationChecklistItems(orientationStatus, moduleZeroLessons),
+    [orientationStatus, moduleZeroLessons],
+  );
+  const orientationTotalCount = useMemo(
+    () =>
+      getTotalOrientationItemsCount(orientationStatus, moduleZeroLessons) ||
+      mergedOrientationItems.length ||
+      undefined,
+    [orientationStatus, moduleZeroLessons, mergedOrientationItems.length],
+  );
+  const activeOrientationItem = activeOrientationItemKey
+    ? mergedOrientationItems.find((it) => it.code === activeOrientationItemKey) ||
+      null
+    : null;
+  const isActiveLessonInstructorLocked = Boolean(
+    isHealth &&
+      !isPrivilegedReviewer &&
+      !isReadOnlyPreview &&
+      activeOrientationItemKey === "O-1",
+  );
 
   const isModuleUnitOneOrHigher = useCallback(
     (mod: any, idx: number) => {
@@ -388,13 +577,17 @@ const LmsLearn = () => {
     (l) => l.id === activeLessonId,
   );
   const activeLesson = flatLessons[currentLessonIndex];
+  const activeLessonChecklistContents = useMemo(
+    () => extractLessonChecklistContents(activeLesson as any),
+    [activeLesson],
+  );
 
   const allItems: CourseItem[] =
     orderedModules.flatMap(
       (m) =>
         m.lessons?.flatMap((l) => {
           const visibleContents = (l.contents || []).filter(
-            (c) => !isContentHiddenByVisibility(c),
+            (c) => !isContentHiddenByVisibility(c) && !isChecklistContent(c),
           );
           const items: CourseItem[] =
             visibleContents.map((c) => ({
@@ -555,7 +748,13 @@ const LmsLearn = () => {
           } catch (_) {}
         }),
       );
-      if (!cancelled) setCompletedLessons(completed);
+      if (!cancelled && completed.size > 0) {
+        setCompletedLessons((prev) => {
+          const next = new Set(prev);
+          completed.forEach((lid) => next.add(lid));
+          return next;
+        });
+      }
     })();
     return () => {
       cancelled = true;
@@ -847,7 +1046,6 @@ const LmsLearn = () => {
         setQuizResults(results);
         setQuizSubmitted(true);
         setQuizScore(score);
-        setIsExamAttested(true);
       } else if (!isLoadingSubmissions) {
         setQuizSubmitted(false);
         setQuizScore(0);
@@ -1049,7 +1247,15 @@ const LmsLearn = () => {
   const isContentCompleted = (contentId?: string | number) => {
     if (!contentId) return false;
     const key = String(contentId);
-    if (completedContents.has(key)) return true;
+    if (hasCohortOrientationTruth && orientationMappedContentIds.has(key)) {
+      return orientationCompletedContentIds.has(key);
+    }
+    if (
+      completedContents.has(key) ||
+      orientationCompletedContentIds.has(key)
+    ) {
+      return true;
+    }
     if (!reportData || !Array.isArray(reportData)) return false;
     for (const m of reportData) {
       for (const l of m.lessons || []) {
@@ -1064,7 +1270,12 @@ const LmsLearn = () => {
 
   const checkLessonCompleted = (lessonId: string | number) => {
     const key = String(lessonId);
-    if (completedLessons.has(key)) return true;
+    if (hasCohortOrientationTruth && orientationItemKeyByLessonId.has(key)) {
+      return orientationCompletedLessonIds.has(key);
+    }
+    if (completedLessons.has(key) || orientationCompletedLessonIds.has(key)) {
+      return true;
+    }
     if (!reportData) return false;
     for (const moduleObj of reportData) {
       if (moduleObj.lessons) {
@@ -1101,10 +1312,7 @@ const LmsLearn = () => {
         m.lessons?.some((l) => String(l.id) === String(targetLessonId)),
       );
       const targetMod = modIdx >= 0 ? orderedModules[modIdx] : null;
-      const isTargetModuleZero =
-        Boolean((targetMod as any)?.isOrientationModule) ||
-        (targetMod as any)?.unitNumber === 0 ||
-        /^module\s*0\b/i.test(targetMod?.title || "");
+      const isTargetModuleZero = isOrientationModuleLike(targetMod);
 
       // Do not lock lessons inside Orientation Module 0 if an earlier Module 0 lesson is incomplete
       if (isTargetModuleZero) return true;
@@ -1197,6 +1405,16 @@ const LmsLearn = () => {
     const currentModId = item.moduleId || activeModuleId || currentModule?.id;
     const lessonId = item.lessonId || activeLessonId;
     if (!currentModId || !lessonId) return;
+    if (
+      isHealth &&
+      !isInstructor &&
+      orientationItemKeyByLessonId.get(String(lessonId)) === "O-1"
+    ) {
+      toast.info(
+        "Item O-1 (Welcome session) must be verified by an instructor or admin.",
+      );
+      return;
+    }
 
     try {
       await updateContentMutation.mutateAsync({
@@ -1220,6 +1438,7 @@ const LmsLearn = () => {
           checkResult === true
         ) {
           setCompletedLessons((prev) => new Set(prev).add(String(lessonId)));
+          await syncOrientationForLesson(lessonId);
         }
       } catch (_) {}
     } catch (err: any) {
@@ -1227,8 +1446,191 @@ const LmsLearn = () => {
     }
   };
 
+  const syncOrientationForLesson = async (
+    lessonId: string | number,
+  ): Promise<boolean> => {
+    if (!isHealth || !cohortId || isReadOnlyPreview || isPrivilegedReviewer) {
+      return false;
+    }
+    const itemKey = orientationItemKeyByLessonId.get(String(lessonId));
+    if (!itemKey) return false;
+    if (itemKey === "O-1" && !isInstructor) return false;
+    if (orientationChecklistMap[itemKey]) return true;
+    try {
+      await updateOrientationItemMutation.mutateAsync({
+        cohortId,
+        itemKey,
+        completed: true,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleToggleOrientationAgreement = async (
+    itemCode: OrientationCode,
+    completed: boolean,
+  ) => {
+    if (
+      !isHealth ||
+      !cohortId ||
+      isReadOnlyPreview ||
+      isPrivilegedReviewer ||
+      updatingOrientationCode !== null
+    ) {
+      return;
+    }
+    if (itemCode === "O-1" && !isInstructor) {
+      toast.info(
+        "Item O-1 (Welcome session) must be verified by an instructor or admin.",
+      );
+      return;
+    }
+
+    const uncheckedChecklistCount = activeLessonChecklistContents.filter(
+      (c: any) => !isContentCompleted(c?.id),
+    ).length;
+    if (completed && uncheckedChecklistCount > 0) {
+      toast.info(
+        `Complete all ${activeLessonChecklistContents.length} checklist items in this lesson before confirming ${itemCode}.`,
+      );
+      return;
+    }
+    if (completed && (needsMoreVideoSeatTime || hasUnfinishedVideoInLesson)) {
+      toast.info(
+        "Complete the required lesson video before confirming this orientation item.",
+      );
+      return;
+    }
+
+    setUpdatingOrientationCode(itemCode);
+    try {
+      await updateOrientationItemMutation.mutateAsync({
+        cohortId,
+        itemKey: itemCode,
+        completed,
+      });
+      if (completed && activeLessonId && course?.id) {
+        const lessonKey = String(activeLessonId);
+        markCompleteMutation.mutate(
+          { courseId: course.id, lessonId: lessonKey },
+          {
+            onSuccess: () => {
+              setCompletedLessons((prev) => new Set(prev).add(lessonKey));
+            },
+            onError: () => {
+              // Orientation item is already saved in backend orientationChecklist;
+              // ignore if completeLesson is gated prior to O-9 agreement signing.
+            },
+          },
+        );
+      } else if (!completed && activeLessonId) {
+        const lessonKey = String(activeLessonId);
+        markedLessonsRef.current.delete(lessonKey);
+        setCompletedLessons((prev) => {
+          if (!prev.has(lessonKey)) return prev;
+          const next = new Set(prev);
+          next.delete(lessonKey);
+          return next;
+        });
+      }
+    } finally {
+      setUpdatingOrientationCode(null);
+    }
+  };
+
+  const completeLessonAndSync = async (
+    lessonId: string | number,
+    options?: { showCelebration?: boolean },
+  ) => {
+    if (isReadOnlyPreview || !course?.id) return;
+    const lessonKey = String(lessonId);
+    if (
+      isHealth &&
+      !isInstructor &&
+      orientationItemKeyByLessonId.get(lessonKey) === "O-1"
+    ) {
+      toast.info(
+        "Item O-1 (Welcome session) must be verified by an instructor or admin.",
+      );
+      return;
+    }
+    if (
+      markedLessonsRef.current.has(lessonKey) ||
+      markCompleteMutation.isPending
+    ) {
+      return;
+    }
+
+    const targetLesson = flatLessons.find(
+      (l) => String(l.id) === String(lessonId),
+    );
+    const targetChecklists = extractLessonChecklistContents(targetLesson as any);
+    if (targetChecklists.some((c: any) => !isContentCompleted(c?.id))) {
+      toast.error(
+        "Complete all checklist items in this lesson before marking it complete.",
+      );
+      return;
+    }
+
+    markedLessonsRef.current.add(lessonKey);
+    const isOrientationItem = orientationItemKeyByLessonId.has(lessonKey);
+
+    const handleCompletionSuccess = () => {
+      setCompletedLessons((prev) => new Set(prev).add(lessonKey));
+      if (options?.showCelebration) {
+        const isModuleEnd = isLastItemInModule();
+        setCelebration({
+          isOpen: true,
+          title: isModuleEnd
+            ? "Module Mastered!"
+            : `Lesson ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`,
+          message: isModuleEnd
+            ? "Excellent progress, keep up the momentum!"
+            : `${activeLesson?.title || "Lesson"} · ${course?.title || "Course"}`,
+          isLastItem: currentItemIndex === allItems.length - 1,
+        });
+      } else {
+        toast.success("Lesson marked as complete!");
+      }
+    };
+
+    const orientationSynced = await syncOrientationForLesson(lessonId);
+
+    markCompleteMutation.mutate(
+      { courseId: course.id, lessonId: lessonKey },
+      {
+        onSuccess: handleCompletionSuccess,
+        onError: (err: unknown) => {
+          markedLessonsRef.current.delete(lessonKey);
+          if (isOrientationItem && orientationSynced) {
+            handleCompletionSuccess();
+            return;
+          }
+          const msg =
+            err &&
+            typeof err === "object" &&
+            "response" in err
+              ? (err as { response?: { data?: { message?: string } } }).response
+                  ?.data?.message
+              : undefined;
+          toast.error(msg || "Failed to mark lesson complete.");
+        },
+      },
+    );
+  };
+
   const handleMarkComplete = () => {
     if (isReadOnlyPreview || !course?.id) return;
+    if (
+      activeLessonChecklistContents.some((c: any) => !isContentCompleted(c?.id))
+    ) {
+      toast.error(
+        "Complete all checklist items in this lesson before marking it complete.",
+      );
+      return;
+    }
     if (needsMoreVideoSeatTime) {
       toast.error(
         `Please engage with this video lesson for at least 30s of active seat-time (${activeLessonSeconds}s / 30s) before marking complete.`,
@@ -1240,35 +1642,7 @@ const LmsLearn = () => {
       return;
     }
     if (activeLessonId) {
-      const lessonKey = String(activeLessonId);
-      if (
-        markedLessonsRef.current.has(lessonKey) ||
-        markCompleteMutation.isPending
-      )
-        return;
-
-      markedLessonsRef.current.add(lessonKey);
-      markCompleteMutation.mutate(
-        { courseId: course.id, lessonId: activeLessonId },
-        {
-          onSuccess: () => {
-            setCompletedLessons((prev) =>
-              new Set(prev).add(String(activeLessonId)),
-            );
-            const isModuleEnd = isLastItemInModule();
-            setCelebration({
-              isOpen: true,
-              title: isModuleEnd
-                ? "Module Mastered!"
-                : `Lesson ${currentLessonIndex + 1 >= 0 ? currentLessonIndex + 1 : 1} complete!`,
-              message: isModuleEnd
-                ? "Excellent progress, keep up the momentum!"
-                : `${activeLesson?.title || "Lesson"} · ${course?.title || "Course"}`,
-              isLastItem: currentItemIndex === allItems.length - 1,
-            });
-          },
-        },
-      );
+      void completeLessonAndSync(activeLessonId, { showCelebration: true });
     }
   };
 
@@ -1747,6 +2121,232 @@ const LmsLearn = () => {
     );
   }
 
+  const handleToggleChecklistContent = async (
+    contentItem: any,
+    checked: boolean,
+  ) => {
+    const lessonId = activeLesson?.id || activeLessonId;
+    const modId = activeModuleId || currentModule?.id;
+    const contentId = Number(contentItem?.id);
+    if (
+      !course?.id ||
+      !lessonId ||
+      !modId ||
+      !contentId ||
+      isNaN(contentId) ||
+      isReadOnlyPreview ||
+      isPrivilegedReviewer ||
+      togglingChecklistContentId !== null
+    ) {
+      return;
+    }
+    if (isActiveLessonInstructorLocked) {
+      toast.info(
+        "Item O-1 (Welcome session) must be verified by an instructor or admin.",
+      );
+      return;
+    }
+
+    const cKey = String(contentId);
+    const allChecklistDoneAfterToggle = activeLessonChecklistContents.every(
+      (c: any) => {
+        const itemIdStr = String(c?.id || "");
+        if (itemIdStr === cKey) return checked;
+        return isContentCompleted(c?.id);
+      },
+    );
+
+    setTogglingChecklistContentId(cKey);
+    try {
+      await updateContentMutation.mutateAsync({
+        courseId: Number(course.id),
+        moduleId: Number(modId),
+        lessonId: Number(lessonId),
+        contentId,
+        status: checked ? "COMPLETED" : "NOT_STARTED",
+      });
+      setCompletedContents((prev) => {
+        const next = new Set(prev);
+        if (checked) next.add(cKey);
+        else next.delete(cKey);
+        return next;
+      });
+
+      if (!checked) {
+        markedLessonsRef.current.delete(String(lessonId));
+        setCompletedLessons((prev) => {
+          if (!prev.has(String(lessonId))) return prev;
+          const next = new Set(prev);
+          next.delete(String(lessonId));
+          return next;
+        });
+        if (
+          isHealth &&
+          cohortId &&
+          activeOrientationItem &&
+          !activeOrientationItem.instructorOnly &&
+          activeOrientationItem.completed
+        ) {
+          await updateOrientationItemMutation.mutateAsync({
+            cohortId,
+            itemKey: activeOrientationItem.code,
+            completed: false,
+          });
+        }
+      } else if (allChecklistDoneAfterToggle) {
+        try {
+          const checkResult = await academyService.checkLessonComplete(
+            course.id,
+            lessonId,
+          );
+          if (
+            checkResult?.completed ||
+            checkResult?.isCompleted ||
+            checkResult === true
+          ) {
+            setCompletedLessons((prev) => new Set(prev).add(String(lessonId)));
+            await syncOrientationForLesson(lessonId);
+          }
+        } catch {
+          // Best-effort lesson completion check
+        }
+      }
+    } catch {
+      toast.error("Failed to save checklist item.");
+    } finally {
+      setTogglingChecklistContentId(null);
+    }
+  };
+
+  const renderLessonChecklistItems = () => {
+    if (
+      activeLessonChecklistContents.length === 0 ||
+      (isHealth && activeOrientationItem)
+    ) {
+      return null;
+    }
+    const checkedCount = activeLessonChecklistContents.filter((c: any) =>
+      isContentCompleted(c?.id),
+    ).length;
+
+    return (
+      <div className="bg-white rounded-2xl border border-[#E1E7F1] p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <h3 className="text-sm sm:text-base font-heading font-semibold text-[#0F1B34] m-0">
+              Lesson Checklist
+            </h3>
+          </div>
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 w-fit">
+            {checkedCount}/{activeLessonChecklistContents.length} completed
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {activeLessonChecklistContents.map((c: any) => {
+            const cid = String(c?.id || "");
+            const isChecked = isContentCompleted(c?.id);
+            const isRowBusy = togglingChecklistContentId === cid;
+            const isRowDisabled =
+              isReadOnlyPreview ||
+              isPrivilegedReviewer ||
+              isActiveLessonInstructorLocked ||
+              isRowBusy;
+
+            return (
+              <label
+                key={cid}
+                className={cn(
+                  "flex items-start gap-3 p-3.5 rounded-xl border transition-all select-none",
+                  isChecked
+                    ? "border-emerald-200 bg-emerald-50/50"
+                    : "border-[#E1E7F1] bg-[#F8FAFC] hover:border-[#0A65A0]/40 hover:bg-blue-50/30",
+                  isRowDisabled
+                    ? "cursor-not-allowed opacity-85"
+                    : "cursor-pointer",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  disabled={isRowDisabled}
+                  onChange={(e) =>
+                    void handleToggleChecklistContent(c, e.target.checked)
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0A65A0] focus:ring-[#0A65A0] shrink-0 disabled:opacity-60"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-[13px] font-medium text-[#0F1B34] leading-snug block">
+                      {c?.title}
+                    </span>
+                    {isRowBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0A65A0] shrink-0" />
+                    ) : isChecked ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : null}
+                  </div>
+                  {c?.body && (
+                    <p className="text-[11px] sm:text-xs text-[#5A6B8C] whitespace-pre-wrap m-0">
+                      {c.body}
+                    </p>
+                  )}
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderOrientationAgreementCard = () => {
+    if (!isHealth || !activeOrientationItem) return null;
+    const { agreementPrompt } = extractLessonOrientationConfig(
+      activeLesson as any,
+    );
+    const subChecklistItems: LessonSubChecklistItem[] =
+      activeLessonChecklistContents.map((c: any) => ({
+        id: String(c?.id || ""),
+        title: String(c?.title || ""),
+        body: c?.body || null,
+        completed: isContentCompleted(c?.id),
+        lessonId: String(activeLesson?.id || activeLessonId || ""),
+        moduleId: String(activeModuleId || currentModule?.id || ""),
+      }));
+    const extraBlockerMessage =
+      needsMoreVideoSeatTime || hasUnfinishedVideoInLesson
+        ? "Watch the lesson video before confirming"
+        : null;
+
+    return (
+      <OrientationItemAgreementCard
+        item={activeOrientationItem}
+        variant="lesson"
+        canVerifyInstructorOnly={isInstructor}
+        isOrientationComplete={isOrientationComplete}
+        isUpdating={updatingOrientationCode === activeOrientationItem.code}
+        isReadOnlyPreview={isReadOnlyPreview || isPrivilegedReviewer}
+        hasCohort={Boolean(cohortId)}
+        cohortId={cohortId}
+        completedCount={orientationCompletedCount}
+        totalItems={orientationTotalCount}
+        agreementLabel={agreementPrompt || undefined}
+        lessonDescription={
+          (activeLesson as { description?: string | null } | undefined)
+            ?.description
+        }
+        subChecklistItems={subChecklistItems}
+        togglingSubItemId={togglingChecklistContentId}
+        onToggleSubItem={(sub, checked) =>
+          handleToggleChecklistContent({ id: sub.id }, checked)
+        }
+        extraBlockerMessage={extraBlockerMessage}
+        onToggle={handleToggleOrientationAgreement}
+      />
+    );
+  };
+
   // ── Content renderer ──────────────────────────────────────────────────────
   const renderActiveContent = () => {
     if (
@@ -1775,7 +2375,11 @@ const LmsLearn = () => {
             <div className="flex items-center justify-between">
               <span className="text-slate-600">Orientation Checklist</span>
               <span className={isOrientationComplete ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
-                {isOrientationComplete ? "Completed" : "Incomplete"}
+                {isOrientationComplete
+                  ? "Completed"
+                  : orientationCompletedCount > 0
+                    ? `${orientationCompletedCount}/9 verified${!orientationChecklistMap["O-1"] && orientationCompletedCount >= 8 ? " (awaiting O-1)" : ""}`
+                    : "Incomplete"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -1910,6 +2514,8 @@ const LmsLearn = () => {
             )}
           </div>
 
+          {renderOrientationAgreementCard()}
+
           {/* Pre-quiz Unit Security Check (HEALTH courses only) */}
           {isHealth && currentUnitExamStatus && !quizSubmitted && (
             <div
@@ -1966,32 +2572,99 @@ const LmsLearn = () => {
             </div>
           ) : !quizSubmitted && !isExamAttested ? (
             <ExamIdentityVerificationCard
+              key={currentQuizKey ?? "quiz-verification"}
               user={user}
               questionsCount={exercisesList.length}
               attestationChecked={attestationChecked}
-              onAttestationChange={setAttestationChecked}
+              onAttestationChange={(checked) => {
+                const quizKey = currentQuizKey;
+                if (!quizKey) return;
+                setAttestationCheckedKeys((prev) => ({
+                  ...prev,
+                  [quizKey]: checked,
+                }));
+              }}
               isReadOnlyPreview={isReadOnlyPreview}
-              onBeginExam={({ idPhotoUrl, webcamSnapUrl }) => {
-                setIsExamAttested(true);
-                if (isReadOnlyPreview) return;
-                toast.success("Identity verified. Monitored examination session started.");
+              isStartingExam={isStartingExam}
+              onBeginExam={async ({ idPhotoUrl, webcamSnapUrl }) => {
+                const quizKey = currentQuizKey;
+                if (!quizKey) return;
+                if (isReadOnlyPreview) {
+                  setAttestedQuizKeys((prev) => ({
+                    ...prev,
+                    [quizKey]: true,
+                  }));
+                  return;
+                }
+                if (!idPhotoUrl || !webcamSnapUrl) {
+                  toast.error(
+                    "Government Photo ID and Candidate Webcam Snapshot are both required before beginning the exam."
+                  );
+                  return;
+                }
                 const targetExerciseId = exercisesList[0]?.id;
-                if (!targetExerciseId) return;
-                examSecurityService
-                  .startSession({
+                if (!targetExerciseId) {
+                  toast.error("No assessment questions found for this lesson.");
+                  return;
+                }
+                setIsStartingExam(true);
+                try {
+                  const session = await examSecurityService.startSession({
                     exerciseId: targetExerciseId,
                     idPhotoUrl,
                     webcamSnapUrl,
                     honorCodeAccepted: true,
                     userAgent: navigator.userAgent,
-                  })
-                  .then((session) => {
-                    const sid = session?.sessionId ?? session?.id;
-                    if (sid) setExamSessionId(sid);
-                  })
-                  .catch((err) => {
-                    console.warn("[ExamSecurity] Failed to register proctored exam session:", err);
                   });
+                  const sid = session?.sessionId ?? session?.id;
+                  if (sid) {
+                    setExamSessionsByKey((prev) => ({
+                      ...prev,
+                      [quizKey]: sid,
+                    }));
+                  }
+                  setTabSwitchViolations(0);
+                  setTimeRemainingSeconds(
+                    Math.max(exercisesList.length * 120, 300)
+                  );
+                  setAttestedQuizKeys((prev) => ({
+                    ...prev,
+                    [quizKey]: true,
+                  }));
+                  toast.success(
+                    "Identity verified. Monitored examination session started."
+                  );
+                } catch (err) {
+                  console.warn(
+                    "[ExamSecurity] Failed to register proctored exam session:",
+                    err
+                  );
+                  const rawApiMsg =
+                    err &&
+                    typeof err === "object" &&
+                    "response" in err
+                      ? (
+                          err as {
+                            response?: {
+                              data?: { message?: string | string[] };
+                            };
+                          }
+                        ).response?.data?.message
+                      : undefined;
+                  const apiMsg =
+                    typeof rawApiMsg === "string"
+                      ? rawApiMsg
+                      : Array.isArray(rawApiMsg)
+                        ? rawApiMsg.join(", ")
+                        : null;
+                  const message =
+                    apiMsg ||
+                    (err instanceof Error ? err.message : null) ||
+                    "Failed to start monitored exam session. Please verify your uploads and try again.";
+                  toast.error(message);
+                } finally {
+                  setIsStartingExam(false);
+                }
               }}
             />
           ) : (
@@ -2356,10 +3029,69 @@ const LmsLearn = () => {
       );
     }
 
-    // ── Empty lesson fallback (e.g. Orientation / live session without uploaded items) ──
+    // ── Empty lesson fallback (e.g. Orientation / checklist session without uploaded items) ──
     if (!activeItem && activeItemType !== "discussion") {
       if (!activeLesson) return null;
       const isDone = checkLessonCompleted(activeLesson.id);
+      const hasPendingChecklistItems = activeLessonChecklistContents.some(
+        (c: any) => !isContentCompleted(c?.id),
+      );
+      if (isHealth && activeOrientationItem) {
+        return (
+          <div className="space-y-6 pb-20">
+            {renderHeroObjectiveBox(
+              activeLesson.title,
+              (activeLesson as { description?: string | null })?.description ??
+                undefined,
+            )}
+            {renderOrientationAgreementCard()}
+          </div>
+        );
+      }
+      if (activeLessonChecklistContents.length > 0) {
+        return (
+          <div className="space-y-6 pb-20">
+            {renderHeroObjectiveBox(
+              activeLesson.title,
+              (activeLesson as { description?: string | null })?.description ??
+                undefined,
+            )}
+            {renderLessonChecklistItems()}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {isDone ? (
+                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs sm:text-sm">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Lesson completed</span>
+                </div>
+              ) : hasPendingChecklistItems ? (
+                <span className="text-xs sm:text-sm text-amber-800 font-medium">
+                  Complete all checklist items above before completing this lesson.
+                </span>
+              ) : (
+                <span className="text-xs sm:text-sm text-slate-500">
+                  All checklist items complete.
+                </span>
+              )}
+              {!isDone && !isReadOnlyPreview && (
+                <Button
+                  size="sm"
+                  disabled={
+                    hasPendingChecklistItems ||
+                    markCompleteMutation.isPending ||
+                    updateOrientationItemMutation.isPending
+                  }
+                  onClick={() => {
+                    void completeLessonAndSync(activeLesson.id);
+                  }}
+                  className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Check className="w-4 h-4" /> Mark as Completed
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      }
       return (
         <div className="space-y-6 pb-20">
           {renderHeroObjectiveBox(activeLesson.title, (activeLesson as any)?.description)}
@@ -2374,38 +3106,35 @@ const LmsLearn = () => {
                   <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" />
                   <span>Lesson completed</span>
                 </div>
+              ) : isActiveLessonInstructorLocked ? (
+                <span className="text-xs sm:text-sm lg:text-base text-amber-700 font-medium">
+                  Attendance for O-1 (Welcome session) must be verified by your instructor or admin.
+                </span>
               ) : (
                 <span className="text-xs sm:text-sm lg:text-base text-slate-500">
                   Review this step and mark it complete when finished.
                 </span>
               )}
               {!isDone && !isReadOnlyPreview && (
-                <Button
-                  size="sm"
-                  disabled={markCompleteMutation.isPending}
-                  onClick={() => {
-                    markCompleteMutation.mutate(
-                      { courseId: course.id, lessonId: activeLesson.id },
-                      {
-                        onSuccess: () => {
-                          setCompletedLessons((prev) =>
-                            new Set(prev).add(String(activeLesson.id)),
-                          );
-                          toast.success("Lesson marked as complete!");
-                        },
-                        onError: (err: any) => {
-                          toast.error(
-                            err?.response?.data?.message ||
-                              "Failed to mark lesson complete.",
-                          );
-                        },
-                      },
-                    );
-                  }}
-                  className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs w-full sm:w-auto"
-                >
-                  <Check className="w-4 h-4" /> Mark as Completed
-                </Button>
+                isActiveLessonInstructorLocked ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold w-fit">
+                    <Lock className="w-3.5 h-3.5" /> Awaiting Faculty Verification (O-1)
+                  </span>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={
+                      markCompleteMutation.isPending ||
+                      updateOrientationItemMutation.isPending
+                    }
+                    onClick={() => {
+                      void completeLessonAndSync(activeLesson.id);
+                    }}
+                    className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs w-full sm:w-auto"
+                  >
+                    <Check className="w-4 h-4" /> Mark as Completed
+                  </Button>
+                )
               )}
             </div>
           </div>
@@ -2446,7 +3175,10 @@ const LmsLearn = () => {
                     if (activeItem?.id) {
                       setWatchedVideos((prev) => new Set(prev).add(activeItem.id));
                     }
-                    if (!isHealth || isPrivilegedReviewer || activeLessonSeconds >= 30) {
+                    if (
+                      !isActiveLessonInstructorLocked &&
+                      (!isHealth || isPrivilegedReviewer || activeLessonSeconds >= 30)
+                    ) {
                       handleMarkContentComplete(activeItem);
                     }
                   }}
@@ -2462,6 +3194,10 @@ const LmsLearn = () => {
                     <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" />
                     <span>Video completed</span>
                   </div>
+                ) : isActiveLessonInstructorLocked ? (
+                  <span className="text-xs sm:text-sm lg:text-base text-amber-700 font-medium">
+                    Attendance for O-1 (Welcome session) must be verified by your instructor or admin.
+                  </span>
                 ) : (
                   <span className="text-xs sm:text-sm lg:text-base text-slate-500 font-medium">
                     {isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30
@@ -2478,18 +3214,24 @@ const LmsLearn = () => {
                 )}
               </div>
               {!isContentCompleted(activeItem?.id) && !isReadOnlyPreview && (
-                <Button
-                  size="sm"
-                  onClick={() => handleMarkContentComplete(activeItem)}
-                  disabled={
-                    updateContentMutation.isPending ||
-                    (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer) ||
-                    (isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30)
-                  }
-                  className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0"
-                >
-                  <Check className="w-4 h-4" /> Mark as Completed
-                </Button>
+                isActiveLessonInstructorLocked ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
+                    <Lock className="w-3.5 h-3.5" /> Awaiting Faculty (O-1)
+                  </span>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => handleMarkContentComplete(activeItem)}
+                    disabled={
+                      updateContentMutation.isPending ||
+                      (!watchedVideos.has(activeItem?.id) && !isPrivilegedReviewer) ||
+                      (isHealth && !isPrivilegedReviewer && activeLessonSeconds < 30)
+                    }
+                    className="h-9 lg:h-10 text-xs lg:text-sm font-semibold gap-1.5 bg-[#F16A1C] hover:bg-[#D75812] text-white rounded-xl shadow-xs disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0"
+                  >
+                    <Check className="w-4 h-4" /> Mark as Completed
+                  </Button>
+                )
               )}
             </div>
 
@@ -2504,6 +3246,10 @@ const LmsLearn = () => {
               </div>
             )}
           </div>
+
+          {renderLessonChecklistItems()}
+
+          {renderOrientationAgreementCard()}
 
           {renderRequiredReadings()}
 
@@ -2599,7 +3345,11 @@ const LmsLearn = () => {
                     onPageChange={(current, total) => {
                       setPdfCurrentPage(current);
                       setPdfTotalPages(total);
-                      if (current === total && total > 1) {
+                      if (
+                        current === total &&
+                        total > 1 &&
+                        !isActiveLessonInstructorLocked
+                      ) {
                         handleMarkContentComplete(activeItem);
                       }
                     }}
@@ -2635,6 +3385,10 @@ const LmsLearn = () => {
                   <span className="flex items-center gap-1.5 text-xs sm:text-sm lg:text-base font-semibold text-emerald-700">
                     <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" /> Reading recorded as completed
                   </span>
+                ) : isActiveLessonInstructorLocked ? (
+                  <span className="text-xs sm:text-sm lg:text-base font-medium text-amber-700">
+                    Verified by your instructor or admin after Welcome Session (O-1) attendance
+                  </span>
                 ) : (
                   <span className="text-xs sm:text-sm lg:text-base font-medium text-slate-500">
                     Finish reading to record completion
@@ -2657,7 +3411,15 @@ const LmsLearn = () => {
                   <MessageSquare className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#0A65A0]" /> Unit discussion
                 </Button>
 
-                {!isContentCompleted(activeItem?.id) && !isReadOnlyPreview ? (
+                {isContentCompleted(activeItem?.id) ? (
+                  <span className="h-9 lg:h-10 px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs lg:text-sm font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" /> Completed
+                  </span>
+                ) : !isReadOnlyPreview && isActiveLessonInstructorLocked ? (
+                  <span className="h-9 lg:h-10 px-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5" /> Awaiting Faculty (O-1)
+                  </span>
+                ) : !isReadOnlyPreview ? (
                   <Button
                     size="sm"
                     onClick={() => handleMarkContentComplete(activeItem)}
@@ -2666,14 +3428,14 @@ const LmsLearn = () => {
                   >
                     <Check className="w-4 h-4" /> Mark as read
                   </Button>
-                ) : isContentCompleted(activeItem?.id) ? (
-                  <span className="h-9 lg:h-10 px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs lg:text-sm font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> Completed
-                  </span>
                 ) : null}
               </div>
             </div>
           </div>
+
+          {renderLessonChecklistItems()}
+
+          {renderOrientationAgreementCard()}
 
           {renderRequiredReadings()}
 
@@ -3033,7 +3795,9 @@ const LmsLearn = () => {
                         const isFinished = checkLessonCompleted(lesson.id);
                         const isUnlocked = isLessonUnlocked(lesson.id);
                         const visibleLessonContents = (lesson.contents || []).filter(
-                          (c: any) => !isContentHiddenByVisibility(c),
+                          (c: any) =>
+                            !isContentHiddenByVisibility(c) &&
+                            !isChecklistContent(c),
                         );
                         const lessonQuizItems = allItems.filter(
                           (i) => String(i.lessonId) === String(lesson.id) && i.itemType === "quiz",
@@ -3285,42 +4049,53 @@ const LmsLearn = () => {
               </div>
 
               {activeItemType !== "quiz" && activeItemType !== "discussion" && !isReadOnlyPreview && (
-                <button
-                  onClick={handleMarkComplete}
-                  disabled={
-                    isLessonCompleted ||
-                    markCompleteMutation.isPending ||
-                    hasUnfinishedVideoInLesson ||
-                    needsMoreVideoSeatTime
-                  }
-                  title={
-                    needsMoreVideoSeatTime
-                      ? `Active seat-time required: ${activeLessonSeconds}s / 30s`
-                      : hasUnfinishedVideoInLesson
-                        ? "Please watch all video content before marking the lesson complete"
-                        : undefined
-                  }
-                  className={cn(
-                    "h-9 lg:h-10 px-4 lg:px-5 rounded-xl font-semibold text-xs lg:text-sm flex items-center gap-1.5 transition-all shadow-xs",
-                    isLessonCompleted
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
-                      : hasUnfinishedVideoInLesson || needsMoreVideoSeatTime
-                        ? "bg-slate-200 text-slate-500 cursor-not-allowed opacity-60"
-                        : "bg-[#F16A1C] hover:bg-[#D75812] text-white",
-                  )}
-                >
-                  {isLessonCompleted ? (
-                    <>
-                      <Check size={15} /> Completed
-                    </>
-                  ) : markCompleteMutation.isPending ? (
-                    "..."
-                  ) : (
-                    <>
-                      <Check size={15} /> Mark complete
-                    </>
-                  )}
-                </button>
+                !isLessonCompleted && isActiveLessonInstructorLocked ? (
+                  <span
+                    title="Only an Instructor or Admin can verify Welcome Session (O-1) attendance."
+                    className="h-9 lg:h-10 px-3.5 lg:px-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-xs lg:text-sm flex items-center gap-1.5 shrink-0"
+                  >
+                    <Lock size={14} /> Awaiting Faculty (O-1)
+                  </span>
+                ) : (
+                  <button
+                    onClick={handleMarkComplete}
+                    disabled={
+                      isLessonCompleted ||
+                      markCompleteMutation.isPending ||
+                      updateOrientationItemMutation.isPending ||
+                      updatingOrientationCode !== null ||
+                      hasUnfinishedVideoInLesson ||
+                      needsMoreVideoSeatTime
+                    }
+                    title={
+                      needsMoreVideoSeatTime
+                        ? `Active seat-time required: ${activeLessonSeconds}s / 30s`
+                        : hasUnfinishedVideoInLesson
+                          ? "Please watch all video content before marking the lesson complete"
+                          : undefined
+                    }
+                    className={cn(
+                      "h-9 lg:h-10 px-4 lg:px-5 rounded-xl font-semibold text-xs lg:text-sm flex items-center gap-1.5 transition-all shadow-xs",
+                      isLessonCompleted
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+                        : hasUnfinishedVideoInLesson || needsMoreVideoSeatTime
+                          ? "bg-slate-200 text-slate-500 cursor-not-allowed opacity-60"
+                          : "bg-[#F16A1C] hover:bg-[#D75812] text-white",
+                    )}
+                  >
+                    {isLessonCompleted ? (
+                      <>
+                        <Check size={15} /> Completed
+                      </>
+                    ) : markCompleteMutation.isPending ? (
+                      "..."
+                    ) : (
+                      <>
+                        <Check size={15} /> Mark complete
+                      </>
+                    )}
+                  </button>
+                )
               )}
             </div>
           </div>

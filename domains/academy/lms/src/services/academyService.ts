@@ -1,5 +1,6 @@
 import api from "../lib/api";
 import { normalizeStorageUrl } from "@/lib/mediaUrl";
+import { extractTransactionsList } from "./paymentService";
 import type {
   Course,
   Module,
@@ -212,9 +213,21 @@ export const academyService = {
   },
 
   // Student/Shared Endpoints (Postman 2.1 - 2.7)
-  getCourseSchedules: async (courseId: string | number) => {
+  getCourseSchedules: async (
+    courseId: string | number,
+    params?: {
+      page?: number;
+      pageSize?: number;
+      sortBy?: string;
+      sortOrder?: "asc" | "desc";
+      cohortId?: number;
+      type?: string;
+      search?: string;
+    },
+  ) => {
     const response = await api.get(
       `/teaching-schedule/course/${courseId}`,
+      { params },
     );
     return response.data;
   },
@@ -349,9 +362,21 @@ export const academyService = {
     return response.data;
   },
 
-  getMyTransactions: async () => {
-    const response = await api.get("/payments/transactions/my");
-    return response.data;
+  getMyTransactions: async (params?: {
+    page?: number;
+    pageSize?: number;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    status?: string;
+    provider?: string;
+    currency?: string;
+    purpose?: string;
+    search?: string;
+  }) => {
+    const response = await api.get("/payments/transactions/my", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractTransactionsList(response.data);
   },
 
   getNotifications: async () => {
@@ -466,6 +491,12 @@ export const academyService = {
     getTeachingSchedules: async (params?: {
       page?: number;
       pageSize?: number;
+      sortBy?: string;
+      sortOrder?: "asc" | "desc";
+      courseId?: number;
+      cohortId?: number;
+      type?: string;
+      search?: string;
     }) => {
       const response = await api.get(`/teaching-schedule/instructor`, {
         params,
@@ -797,6 +828,7 @@ export const academyService = {
         crosswalkRow?: number | null;
         isOrientationLesson?: boolean;
         isWeekOneAttendanceGate?: boolean;
+        unlockRules?: Record<string, unknown>;
       },
     ) => {
       const response = await api.put<Lesson>(
@@ -870,6 +902,7 @@ export const academyService = {
       title: string;
       type: string;
       url?: string;
+      body?: string;
       isDownloadable?: boolean;
       visibility?: string;
     }) => {
@@ -880,7 +913,10 @@ export const academyService = {
       return response.data;
     },
 
-    updateContent: async (contentId: string, data: { title?: string }) => {
+    updateContent: async (
+      contentId: string,
+      data: { title?: string; body?: string; url?: string },
+    ) => {
       const response = await api.put<Content>(
         `/content/${contentId}`,
         data,
@@ -1076,8 +1112,16 @@ export const academyService = {
       return response.data;
     },
 
-    getAllInstructors: async () => {
-      const response = await api.get("/instructors/all");
+    getAllInstructors: async (params?: {
+      page?: number;
+      pageSize?: number;
+      sortBy?: string;
+      sortOrder?: "asc" | "desc";
+      dohVerified?: boolean;
+      approved?: boolean;
+      search?: string;
+    }) => {
+      const response = await api.get("/instructors/all", { params });
       return response.data;
     },
 

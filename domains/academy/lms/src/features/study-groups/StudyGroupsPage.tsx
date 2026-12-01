@@ -44,7 +44,9 @@ import {
 } from "@/components/ui/dialog";
 import {
   useCohortStudyGroups,
+  useMyStudyGroups,
   useCreateStudyGroupMutation,
+  useUpdateStudyGroupMutation,
   useJoinStudyGroupMutation,
   useLeaveStudyGroupMutation,
   useDeleteStudyGroupMutation,
@@ -120,19 +122,48 @@ export const StudyGroupsPage: React.FC = () => {
     return String((cna || cohorts[0]).id);
   }, [selectedCohortId, cohorts]);
 
-  const { data: groups, isLoading } = useCohortStudyGroups(activeCohortId);
-
-  // Filter & search states
+  const [scopeFilter, setScopeFilter] = useState<"cohort" | "my">("cohort");
   const [searchQuery, setSearchQuery] = useState("");
+  const { data: cohortGroups, isLoading: isCohortLoading } =
+    useCohortStudyGroups(activeCohortId, searchQuery.trim() ? { search: searchQuery.trim() } : undefined);
+  const { data: myGroups, isLoading: isMyLoading } = useMyStudyGroups(
+    {
+      ...(activeCohortId ? { cohortId: Number(activeCohortId) } : {}),
+      ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+    },
+    scopeFilter === "my",
+  );
+  const groups = scopeFilter === "my" ? myGroups : cohortGroups;
+  const isLoading = scopeFilter === "my" ? isMyLoading : isCohortLoading;
+
+  // Modal & form states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupDesc, setGroupDesc] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
 
   const createGroupMutation = useCreateStudyGroupMutation();
+  const updateGroupMutation = useUpdateStudyGroupMutation();
   const joinGroupMutation = useJoinStudyGroupMutation();
   const leaveGroupMutation = useLeaveStudyGroupMutation();
   const deleteGroupMutation = useDeleteStudyGroupMutation();
+
+  const handleOpenCreate = () => {
+    setEditingGroupId(null);
+    setGroupName("");
+    setGroupDesc("");
+    setMeetingUrl("");
+    setIsCreateOpen(true);
+  };
+
+  const handleOpenEdit = (group: StudyGroup) => {
+    setEditingGroupId(group.id);
+    setGroupName(group.name || "");
+    setGroupDesc(group.description || "");
+    setMeetingUrl(group.meetingUrl || "");
+    setIsCreateOpen(true);
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,13 +173,25 @@ export const StudyGroupsPage: React.FC = () => {
     }
 
     try {
-      await createGroupMutation.mutateAsync({
-        cohortId: Number(activeCohortId),
-        name: groupName.trim(),
-        description: groupDesc.trim() || undefined,
-        meetingUrl: meetingUrl.trim() || undefined,
-      });
+      if (editingGroupId !== null) {
+        await updateGroupMutation.mutateAsync({
+          id: editingGroupId,
+          dto: {
+            name: groupName.trim(),
+            description: groupDesc.trim() || undefined,
+            meetingUrl: meetingUrl.trim() || undefined,
+          },
+        });
+      } else {
+        await createGroupMutation.mutateAsync({
+          cohortId: Number(activeCohortId),
+          name: groupName.trim(),
+          description: groupDesc.trim() || undefined,
+          meetingUrl: meetingUrl.trim() || undefined,
+        });
+      }
       setIsCreateOpen(false);
+      setEditingGroupId(null);
       setGroupName("");
       setGroupDesc("");
       setMeetingUrl("");
@@ -257,7 +300,7 @@ export const StudyGroupsPage: React.FC = () => {
 
             {/* V1 Primary Action Button in Aliko Orange: "+ Create study group" */}
             <Button
-              onClick={() => setIsCreateOpen(true)}
+              onClick={handleOpenCreate}
               className="bg-[#FF9147] hover:bg-[#F25C05] text-white font-semibold text-xs h-9 rounded-xl shadow-xs px-4"
             >
               <Plus className="w-4 h-4 mr-1.5" /> Create study group
@@ -328,15 +371,44 @@ export const StudyGroupsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* ── Search Bar ── */}
-        <div className="relative w-full max-w-sm">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search study groups…"
-            className="pl-9 h-9 text-xs bg-white border-[#E1E7F2] rounded-xl"
-          />
+        {/* ── Search Bar & Scope Toggle ── */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full max-w-sm">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search study groups…"
+              className="pl-9 h-9 text-xs bg-white border-[#E1E7F2] rounded-xl"
+            />
+          </div>
+
+          <div className="inline-flex items-center rounded-xl border border-[#E1E7F2] bg-white p-0.5 w-fit">
+            <button
+              type="button"
+              onClick={() => setScopeFilter("cohort")}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                scopeFilter === "cohort"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              Cohort Groups
+            </button>
+            <button
+              type="button"
+              onClick={() => setScopeFilter("my")}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                scopeFilter === "my"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              My Study Groups
+            </button>
+          </div>
         </div>
 
         {/* ── V1 Study Group Cards Grid (3 Columns) ── */}
@@ -384,14 +456,25 @@ export const StudyGroupsPage: React.FC = () => {
                       </p>
                     </div>
 
-                    {canManageStaffActions && (
-                      <button
-                        onClick={() => handleDelete(group.id)}
-                        title="Delete Group"
-                        className="text-white/70 hover:text-white p-1 rounded-lg transition-colors shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    {(canManageStaffActions || (user?.firebaseId && group.createdBy === user.firebaseId)) && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(group)}
+                          title="Edit Group"
+                          className="text-white/75 hover:text-white p-1 rounded-lg transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(group.id)}
+                          title="Delete Group"
+                          className="text-white/75 hover:text-white p-1 rounded-lg transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -519,15 +602,23 @@ export const StudyGroupsPage: React.FC = () => {
           </div>
         )}
 
-        {/* ── Create Study Group Dialog ── */}
-        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        {/* ── Create / Edit Study Group Dialog ── */}
+        <Dialog
+          open={isCreateOpen}
+          onOpenChange={(open) => {
+            setIsCreateOpen(open);
+            if (!open) setEditingGroupId(null);
+          }}
+        >
           <DialogContent className="max-w-md">
             <DialogTitle className="text-base font-heading font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-5 h-5 text-[#FF9147]" />
-              Create Study Group
+              {editingGroupId !== null ? "Edit Study Group" : "Create Study Group"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500 font-medium">
-              Create a collaborative study space for your cohort peers.
+              {editingGroupId !== null
+                ? "Update your collaborative study group details."
+                : "Create a collaborative study space for your cohort peers."}
             </DialogDescription>
 
             <form onSubmit={handleCreate} className="space-y-4 pt-2">
@@ -583,15 +674,15 @@ export const StudyGroupsPage: React.FC = () => {
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={createGroupMutation.isPending}
+                  disabled={createGroupMutation.isPending || updateGroupMutation.isPending}
                   className="h-9 text-xs font-semibold bg-[#FF9147] hover:bg-[#F25C05] text-white rounded-xl shadow-xs"
                 >
-                  {createGroupMutation.isPending ? (
+                  {createGroupMutation.isPending || updateGroupMutation.isPending ? (
                     <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                   ) : (
                     <Plus className="w-4 h-4 mr-1.5" />
                   )}
-                  Create study group
+                  {editingGroupId !== null ? "Save changes" : "Create study group"}
                 </Button>
               </div>
             </form>

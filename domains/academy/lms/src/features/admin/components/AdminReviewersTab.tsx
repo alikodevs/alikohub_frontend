@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ShieldCheck, Plus, Loader2, Eye, Lock } from "lucide-react";
+import { ShieldCheck, Plus, Loader2, Eye, Lock, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,26 +15,30 @@ import {
   useHealthAdminReviewers,
   useInviteReviewer,
   useUpdateReviewerStatus,
+  useDeleteReviewer,
   useReviewerAuditLogs,
 } from "@/features/health-portal/hooks/useHealthPortal";
+
+const getDefaultExpiryDate = () =>
+  new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 export const AdminReviewersTab: React.FC = () => {
   const { data: reviewers = [], isLoading } = useHealthAdminReviewers();
   const { data: auditLogs = [], isLoading: logsLoading } = useReviewerAuditLogs();
   const inviteReviewer = useInviteReviewer();
   const updateStatus = useUpdateReviewerStatus();
+  const deleteReviewer = useDeleteReviewer();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     email: "",
     agency: "WABON",
     reviewerTitle: "Nursing education consultant",
     scope: "Program + all cohorts + course player",
     maskStudentNames: false,
-    expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10),
-  });
+    expiresAt: getDefaultExpiryDate(),
+  }));
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,7 +100,16 @@ export const AdminReviewersTab: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {reviewers.map((r: any) => (
+                  {(reviewers as Array<{
+                    id: number;
+                    reviewerTitle?: string;
+                    email: string;
+                    agency?: string;
+                    scope?: string;
+                    expiresAt?: string;
+                    lastActiveAt?: string;
+                    status: string;
+                  }>).map((r) => (
                     <tr key={r.id}>
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-900">{r.reviewerTitle}</div>
@@ -125,19 +138,46 @@ export const AdminReviewersTab: React.FC = () => {
                         </Badge>
                       </td>
                       <td className="py-2.5 pl-2 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-[11px] rounded-lg"
-                          onClick={() =>
-                            updateStatus.mutate({
-                              id: r.id,
-                              status: r.status === "REVOKED" ? "ACTIVE" : "REVOKED",
-                            })
-                          }
-                        >
-                          {r.status === "REVOKED" ? "Restore" : "Revoke"}
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] rounded-lg"
+                            onClick={() =>
+                              updateStatus.mutate({
+                                id: r.id,
+                                status: r.status === "REVOKED" ? "ACTIVE" : "REVOKED",
+                              })
+                            }
+                          >
+                            {r.status === "REVOKED" ? "Restore" : "Revoke"}
+                          </Button>
+                          {confirmDeleteId === r.id ? (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={deleteReviewer.isPending}
+                              onClick={() =>
+                                deleteReviewer.mutate(r.id, {
+                                  onSuccess: () => setConfirmDeleteId(null),
+                                })
+                              }
+                              className="h-7 px-2 text-[11px] rounded-lg"
+                            >
+                              Confirm
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setConfirmDeleteId(r.id)}
+                              className="h-7 px-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                              title="Delete reviewer access"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -219,7 +259,15 @@ export const AdminReviewersTab: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {auditLogs.map((log: any) => (
+                  {(auditLogs as Array<{
+                    id: number;
+                    reviewerId?: number;
+                    action: string;
+                    resource?: string;
+                    ipAddress?: string;
+                    createdAt: string;
+                    reviewer?: { email?: string };
+                  }>).map((log) => (
                     <tr key={log.id}>
                       <td className="py-2 pr-3 font-medium text-slate-800">
                         {log.reviewer?.email || `Reviewer #${log.reviewerId}`}

@@ -87,7 +87,10 @@ const CourseDetails = () => {
   // Cross-check: if admin marked the transaction COMPLETED, the enrollment
   // might still be PENDING because the PATCH endpoint doesn't emit payment.succeeded.
   // We treat a COMPLETED transaction for this course as proof of payment.
-  const hasCompletedTransaction = myTransactions?.some(
+  const safeMyTransactions = Array.isArray(myTransactions)
+    ? myTransactions
+    : [];
+  const hasCompletedTransaction = safeMyTransactions.some(
     (tx: any) =>
       tx.status === "COMPLETED" &&
       (tx.metadata as any)?.courseId === Number(id),
@@ -107,14 +110,14 @@ const CourseDetails = () => {
 
   // Cohort IDs from activated enrollments OR completed transactions
   const completedCohortTxIds =
-    myTransactions
-      ?.filter(
+    safeMyTransactions
+      .filter(
         (tx: any) =>
           tx.status === "COMPLETED" &&
           (tx.metadata as any)?.courseId === Number(id) &&
           (tx.metadata as any)?.cohortId,
       )
-      .map((tx: any) => (tx.metadata as any)?.cohortId) || [];
+      .map((tx: any) => (tx.metadata as any)?.cohortId);
 
   const enrolledCohortIds = [
     ...(enrollments

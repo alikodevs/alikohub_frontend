@@ -45,6 +45,9 @@ import {
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { academyService } from "@/services/academyService";
+import { orientationService } from "@/features/orientation/services/orientationService";
+import type { OrientationStatus } from "@/features/orientation/types";
+import { syncCohortScheduleOrientation } from "@/features/orientation/utils";
 import { wabonComplianceService } from "@/features/rubric/services/wabonComplianceService";
 import {
   StructuredLearningSchedule,
@@ -94,10 +97,10 @@ const StudentSchedules = () => {
   const completedTxCourseIds = useMemo(
     () =>
       new Set(
-        myTransactions
-          ?.filter((tx: any) => tx.status === "COMPLETED")
+        (Array.isArray(myTransactions) ? myTransactions : [])
+          .filter((tx: any) => tx.status === "COMPLETED")
           .map((tx: any) => (tx.metadata as any)?.courseId)
-          .filter(Boolean) || [],
+          .filter(Boolean),
       ),
     [myTransactions],
   );
@@ -238,11 +241,36 @@ const StudentSchedules = () => {
     })),
   });
 
+  // Fetch orientation checklist status per cohort to keep Module 0 in sync with `/orientation`
+  const orientationStatusQueries = useQueries({
+    queries: enrolledCohortIds.map((cohortId) => ({
+      queryKey: ["orientation-status", cohortId],
+      queryFn: () => orientationService.getOrientationStatus(cohortId),
+      enabled: !!cohortId,
+      staleTime: 60 * 1000,
+    })),
+  });
+
+  const orientationStatusByCohortId = useMemo(() => {
+    const map = new Map<number, OrientationStatus>();
+    enrolledCohortIds.forEach((cohortId, idx) => {
+      const data = orientationStatusQueries[idx]?.data;
+      if (data) map.set(cohortId, data);
+    });
+    return map;
+  }, [enrolledCohortIds, orientationStatusQueries]);
+
   const cohortSchedules = useMemo(() => {
     return cohortScheduleQueries
       .map((q) => q.data as HealthCohortScheduleResponse | undefined)
-      .filter((d): d is HealthCohortScheduleResponse => Boolean(d?.cohortId));
-  }, [cohortScheduleQueries]);
+      .filter((d): d is HealthCohortScheduleResponse => Boolean(d?.cohortId))
+      .map((schedule) =>
+        syncCohortScheduleOrientation(
+          schedule,
+          orientationStatusByCohortId.get(Number(schedule.cohortId)),
+        ),
+      );
+  }, [cohortScheduleQueries, orientationStatusByCohortId]);
 
   const registerLiveSessionMutation = useRegisterForLiveSession();
 

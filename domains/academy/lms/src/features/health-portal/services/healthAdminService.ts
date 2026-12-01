@@ -1,4 +1,44 @@
 import api from "@/lib/api";
+import { extractListItems, type ListQueryParams } from "@/lib/pagination";
+
+export interface HealthApprovalQueryParams extends ListQueryParams {
+  agency?: string;
+  status?: string;
+  courseId?: number;
+}
+
+export interface ProgramDocumentQueryParams extends ListQueryParams {
+  category?: string;
+  courseId?: number;
+  sharedWithReviewer?: boolean;
+}
+
+export interface ReviewerQueryParams extends ListQueryParams {
+  status?: string;
+  agency?: string;
+}
+
+export interface FacilityQueryParams extends ListQueryParams {
+  status?: string;
+  unitType?: string;
+  agreementSigned?: boolean;
+}
+
+export interface RefundQueryParams extends ListQueryParams {
+  status?: string;
+  cohortId?: number;
+  userId?: string;
+}
+
+export interface CreateRefundPayload {
+  userId?: string;
+  cohortId?: number;
+  enrollmentId?: number;
+  withdrawalDate?: string;
+  progressPercent: number;
+  tuitionPaid: number;
+  reason?: string;
+}
 
 export const healthAdminService = {
   getDashboard: async () => {
@@ -6,8 +46,15 @@ export const healthAdminService = {
     return data;
   },
 
-  listApprovals: async () => {
-    const { data } = await api.get("/health/admin/approvals");
+  listApprovals: async (params?: HealthApprovalQueryParams) => {
+    const { data } = await api.get("/health/admin/approvals", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getApprovalById: async (id: number | string) => {
+    const { data } = await api.get(`/health/admin/approvals/${id}`);
     return data;
   },
 
@@ -27,7 +74,7 @@ export const healthAdminService = {
   },
 
   updateApproval: async (
-    id: number,
+    id: number | string,
     payload: {
       status?: string;
       nextStep?: string;
@@ -40,8 +87,20 @@ export const healthAdminService = {
     return data;
   },
 
-  listProgramDocuments: async () => {
-    const { data } = await api.get("/health/admin/program-documents");
+  deleteApproval: async (id: number | string) => {
+    const { data } = await api.delete(`/health/admin/approvals/${id}`);
+    return data;
+  },
+
+  listProgramDocuments: async (params?: ProgramDocumentQueryParams) => {
+    const { data } = await api.get("/health/admin/program-documents", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getProgramDocumentById: async (id: number | string) => {
+    const { data } = await api.get(`/health/admin/program-documents/${id}`);
     return data;
   },
 
@@ -56,7 +115,24 @@ export const healthAdminService = {
     return data;
   },
 
-  deleteProgramDocument: async (id: number) => {
+  updateProgramDocument: async (
+    id: number | string,
+    payload: {
+      courseId?: number | null;
+      title?: string;
+      category?: string;
+      fileUrl?: string;
+      sharedWithReviewer?: boolean;
+    },
+  ) => {
+    const { data } = await api.patch(
+      `/health/admin/program-documents/${id}`,
+      payload,
+    );
+    return data;
+  },
+
+  deleteProgramDocument: async (id: number | string) => {
     const { data } = await api.delete(`/health/admin/program-documents/${id}`);
     return data;
   },
@@ -75,8 +151,15 @@ export const healthAdminService = {
     return data;
   },
 
-  listReviewers: async () => {
-    const { data } = await api.get("/health/admin/reviewers");
+  listReviewers: async (params?: ReviewerQueryParams) => {
+    const { data } = await api.get("/health/admin/reviewers", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getReviewerById: async (id: number | string) => {
+    const { data } = await api.get(`/health/admin/reviewers/${id}`);
     return data;
   },
 
@@ -93,10 +176,15 @@ export const healthAdminService = {
     return data;
   },
 
-  updateReviewerStatus: async (id: number, status: string) => {
+  updateReviewerStatus: async (id: number | string, status: string) => {
     const { data } = await api.patch(`/health/admin/reviewers/${id}/status`, {
       status,
     });
+    return data;
+  },
+
+  deleteReviewer: async (id: number | string) => {
+    const { data } = await api.delete(`/health/admin/reviewers/${id}`);
     return data;
   },
 
@@ -104,6 +192,36 @@ export const healthAdminService = {
     const { data } = await api.get("/health/admin/reviewers/audit-log", {
       params: reviewerId ? { reviewerId } : undefined,
     });
+    return extractListItems(data);
+  },
+
+  listRefunds: async (params?: RefundQueryParams) => {
+    const { data } = await api.get("/health/admin/refunds", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getRefundById: async (id: number | string) => {
+    const { data } = await api.get(`/health/admin/refunds/${id}`);
+    return data;
+  },
+
+  createRefund: async (payload: CreateRefundPayload) => {
+    const { data } = await api.post("/health/admin/refunds", payload);
+    return data;
+  },
+
+  updateRefund: async (
+    id: number | string,
+    payload: { status: string },
+  ) => {
+    const { data } = await api.patch(`/health/admin/refunds/${id}`, payload);
+    return data;
+  },
+
+  deleteRefund: async (id: number | string) => {
+    const { data } = await api.delete(`/health/admin/refunds/${id}`);
     return data;
   },
 
@@ -112,8 +230,15 @@ export const healthAdminService = {
     return data;
   },
 
-  listFacilities: async () => {
-    const { data } = await api.get("/health/admin/facilities");
+  listFacilities: async (params?: FacilityQueryParams) => {
+    const { data } = await api.get("/health/admin/facilities", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getFacilityById: async (id: number | string) => {
+    const { data } = await api.get(`/health/admin/facilities/${id}`);
     return data;
   },
 
@@ -131,7 +256,7 @@ export const healthAdminService = {
   },
 
   updateFacility: async (
-    id: number,
+    id: number | string,
     payload: {
       name?: string;
       unitType?: string;
@@ -140,9 +265,15 @@ export const healthAdminService = {
       agreementUrl?: string;
       agreementExpiresAt?: string | null;
       status?: string;
+      maxRatio?: number;
     },
   ) => {
     const { data } = await api.patch(`/health/admin/facilities/${id}`, payload);
+    return data;
+  },
+
+  deleteFacility: async (id: number | string) => {
+    const { data } = await api.delete(`/health/admin/facilities/${id}`);
     return data;
   },
 

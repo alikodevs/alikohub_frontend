@@ -16,7 +16,7 @@ const AdminChat = () => {
       <AdminSidebar isOpen={sidebarOpen} onToggle={setSidebarOpen} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-screen">
         <AdminHeader title="Chat" onMenuClick={() => setSidebarOpen(true)} />
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <ChatPage layoutless />
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Building2, Plus, Loader2, ExternalLink } from "lucide-react";
+import { Building2, Plus, Loader2, ExternalLink, Trash2, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,14 +14,18 @@ import {
   useHealthAdminFacilities,
   useCreateFacility,
   useUpdateFacility,
+  useDeleteFacility,
 } from "@/features/health-portal/hooks/useHealthPortal";
 
 export const AdminFacilitiesTab: React.FC = () => {
   const { data: facilities = [], isLoading } = useHealthAdminFacilities();
   const createFacility = useCreateFacility();
   const updateFacility = useUpdateFacility();
+  const deleteFacility = useDeleteFacility();
 
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [form, setForm] = useState({
     name: "",
     unitType: "Subacute Unit",
@@ -32,9 +36,57 @@ export const AdminFacilitiesTab: React.FC = () => {
     maxRatio: 10,
   });
 
+  const resetForm = () => {
+    setEditingId(null);
+    setForm({
+      name: "",
+      unitType: "Subacute Unit",
+      address: "",
+      agreementSigned: true,
+      agreementUrl: "",
+      agreementExpiresAt: "",
+      maxRatio: 10,
+    });
+  };
+
+  const handleOpenEdit = (f: Record<string, unknown>) => {
+    setEditingId(Number(f.id));
+    setForm({
+      name: String(f.name || ""),
+      unitType: String(f.unitType || "Subacute Unit"),
+      address: String(f.address || ""),
+      agreementSigned: Boolean(f.agreementSigned ?? true),
+      agreementUrl: String(f.agreementUrl || ""),
+      agreementExpiresAt: f.agreementExpiresAt
+        ? String(f.agreementExpiresAt).slice(0, 10)
+        : "",
+      maxRatio: Number(f.maxRatio ?? 10),
+    });
+    setOpen(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
+    if (editingId !== null) {
+      updateFacility.mutate(
+        {
+          id: editingId,
+          payload: {
+            ...form,
+            agreementExpiresAt: form.agreementExpiresAt || null,
+          },
+        },
+        {
+          onSuccess: () => {
+            setOpen(false);
+            resetForm();
+          },
+        },
+      );
+      return;
+    }
+
     createFacility.mutate(
       {
         ...form,
@@ -43,15 +95,7 @@ export const AdminFacilitiesTab: React.FC = () => {
       {
         onSuccess: () => {
           setOpen(false);
-          setForm({
-            name: "",
-            unitType: "Subacute Unit",
-            address: "",
-            agreementSigned: true,
-            agreementUrl: "",
-            agreementExpiresAt: "",
-            maxRatio: 10,
-          });
+          resetForm();
         },
       },
     );
@@ -66,7 +110,14 @@ export const AdminFacilitiesTab: React.FC = () => {
             Clinical rotation sites, signed affiliation agreements, and 10:1 max group caps
           </p>
         </div>
-        <Button size="sm" onClick={() => setOpen(true)} className="rounded-xl text-xs">
+        <Button
+          size="sm"
+          onClick={() => {
+            resetForm();
+            setOpen(true);
+          }}
+          className="rounded-xl text-xs"
+        >
           <Plus className="w-3.5 h-3.5 mr-1" /> Add Clinical Facility
         </Button>
       </div>
@@ -100,7 +151,16 @@ export const AdminFacilitiesTab: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {facilities.map((f: any) => (
+                  {(facilities as Array<{
+                    id: number;
+                    name: string;
+                    unitType?: string;
+                    address?: string;
+                    agreementSigned?: boolean;
+                    agreementUrl?: string;
+                    maxRatio?: number;
+                    status?: string;
+                  }>).map((f) => (
                     <tr key={f.id}>
                       <td className="py-2.5 pr-3">
                         <div className="font-semibold text-slate-900">{f.name}</div>
@@ -136,21 +196,57 @@ export const AdminFacilitiesTab: React.FC = () => {
                         <Badge variant="outline">{f.status || "ACTIVE"}</Badge>
                       </td>
                       <td className="py-2.5 pl-2 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-[11px] rounded-lg"
-                          onClick={() =>
-                            updateFacility.mutate({
-                              id: f.id,
-                              payload: {
-                                status: f.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-                              },
-                            })
-                          }
-                        >
-                          {f.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-[11px] rounded-lg"
+                            onClick={() => handleOpenEdit(f)}
+                            title="Edit facility"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] rounded-lg"
+                            onClick={() =>
+                              updateFacility.mutate({
+                                id: f.id,
+                                payload: {
+                                  status: f.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                                },
+                              })
+                            }
+                          >
+                            {f.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                          </Button>
+                          {confirmDeleteId === f.id ? (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={deleteFacility.isPending}
+                              onClick={() =>
+                                deleteFacility.mutate(f.id, {
+                                  onSuccess: () => setConfirmDeleteId(null),
+                                })
+                              }
+                              className="h-7 px-2 text-[11px] rounded-lg"
+                            >
+                              Confirm
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setConfirmDeleteId(f.id)}
+                              className="h-7 px-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                              title="Delete facility"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -161,10 +257,18 @@ export const AdminFacilitiesTab: React.FC = () => {
         </CardContent>
       </Card>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) resetForm();
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Clinical Facility</DialogTitle>
+            <DialogTitle>
+              {editingId !== null ? "Edit Clinical Facility" : "Add Clinical Facility"}
+            </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-3 pt-2">
             <div>

@@ -1,5 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { academyService } from "@/services/academyService";
+import {
+  extractTransactionsList,
+  type PaymentTransaction,
+} from "@/services/paymentService";
 import type { HealthCohortScheduleResponse } from "@/types/academy";
 import { toast } from "sonner";
 
@@ -242,10 +246,21 @@ export const useStudentDashboard = () => {
   });
 };
 
-export const useMyTransactions = () => {
-  return useQuery({
-    queryKey: ["my-transactions"],
-    queryFn: () => academyService.getMyTransactions(),
+export const useMyTransactions = (params?: {
+  page?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  status?: string;
+  provider?: string;
+  currency?: string;
+  purpose?: string;
+  search?: string;
+}) => {
+  return useQuery<PaymentTransaction[]>({
+    queryKey: ["my-transactions", params],
+    queryFn: () => academyService.getMyTransactions(params),
+    select: (data) => extractTransactionsList<PaymentTransaction>(data),
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: true,
@@ -477,6 +492,12 @@ export const useCourseAnalytics = (courseId: string) => {
 export const useTeachingSchedules = (params?: {
   page?: number;
   pageSize?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  courseId?: number;
+  cohortId?: number;
+  type?: string;
+  search?: string;
 }) => {
   return useQuery({
     queryKey: ["teaching-schedules", params],
@@ -534,10 +555,21 @@ export const useDeleteTeachingSchedule = () => {
   });
 };
 
-export const useCourseSchedules = (courseId: string | number) => {
+export const useCourseSchedules = (
+  courseId: string | number,
+  params?: {
+    page?: number;
+    pageSize?: number;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    cohortId?: number;
+    type?: string;
+    search?: string;
+  },
+) => {
   return useQuery({
-    queryKey: ["course-schedules", courseId],
-    queryFn: () => academyService.getCourseSchedules(courseId),
+    queryKey: ["course-schedules", courseId, params],
+    queryFn: () => academyService.getCourseSchedules(courseId, params),
     enabled: !!courseId,
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000,
@@ -969,6 +1001,31 @@ export const useCreateContent = () => {
       const msg = error.response?.data?.message;
       toast.error(
         Array.isArray(msg) ? msg.join(", ") : msg || "Failed to add content",
+      );
+    },
+  });
+};
+
+export const useUpdateContent = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      contentId,
+      data,
+    }: {
+      contentId: string;
+      data: { title?: string; body?: string; url?: string };
+    }) => academyService.instructor.updateContent(contentId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["course"],
+      });
+      toast.success("Content updated!");
+    },
+    onError: (error: any) => {
+      const msg = error.response?.data?.message;
+      toast.error(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Failed to update content",
       );
     },
   });
@@ -1418,10 +1475,18 @@ export const useAdminDropEnrollment = () => {
   });
 };
 
-export const useAdminInstructors = () => {
+export const useAdminInstructors = (params?: {
+  page?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  dohVerified?: boolean;
+  approved?: boolean;
+  search?: string;
+}) => {
   return useQuery({
-    queryKey: ["admin-instructors"],
-    queryFn: () => academyService.admin.getAllInstructors(),
+    queryKey: ["admin-instructors", params],
+    queryFn: () => academyService.admin.getAllInstructors(params),
   });
 };
 

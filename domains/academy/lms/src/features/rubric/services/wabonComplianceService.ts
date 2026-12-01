@@ -1,5 +1,27 @@
 import api from "@/lib/api";
-import type { SeatTimeHeartbeatDto, SeatTimeSummary } from "../types";
+import {
+  extractListItems,
+  extractPaginatedResponse,
+  type ListQueryParams,
+  type PaginatedResponse,
+} from "@/lib/pagination";
+import type {
+  CourseTextbook,
+  LessonReading,
+  SeatTimeHeartbeatDto,
+  SeatTimeSummary,
+  StudyGroup,
+} from "../types";
+
+export interface TextbookQueryParams extends ListQueryParams {}
+
+export interface ReadingQueryParams extends ListQueryParams {
+  textbookId?: number | string;
+}
+
+export interface StudyGroupQueryParams extends ListQueryParams {
+  cohortId?: number | string;
+}
 
 export const wabonComplianceService = {
   // ── Seat-Time Heartbeat Engine (SeatTimeHeartbeatSchema) ──
@@ -144,8 +166,28 @@ export const wabonComplianceService = {
     return response.data;
   },
 
-  getCourseTextbooks: async (courseId: string | number) => {
-    const response = await api.get(`/curriculum-crosswalk/textbooks/course/${courseId}`);
+  listCourseTextbooks: async (
+    courseId: string | number,
+    params?: TextbookQueryParams,
+  ): Promise<PaginatedResponse<CourseTextbook>> => {
+    const response = await api.get(`/curriculum-crosswalk/textbooks/course/${courseId}`, {
+      params,
+    });
+    return extractPaginatedResponse<CourseTextbook>(response.data, "textbooks");
+  },
+
+  getCourseTextbooks: async (
+    courseId: string | number,
+    params?: TextbookQueryParams,
+  ): Promise<CourseTextbook[]> => {
+    const response = await api.get(`/curriculum-crosswalk/textbooks/course/${courseId}`, {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems<CourseTextbook>(response.data, "textbooks");
+  },
+
+  getCourseTextbookById: async (id: string | number): Promise<CourseTextbook> => {
+    const response = await api.get<CourseTextbook>(`/curriculum-crosswalk/textbooks/${id}`);
     return response.data;
   },
 
@@ -161,6 +203,25 @@ export const wabonComplianceService = {
     return response.data;
   },
 
+  updateCourseTextbook: async (
+    id: string | number,
+    dto: {
+      title?: string;
+      author?: string;
+      edition?: string | null;
+      isbn?: string | null;
+      publisher?: string | null;
+    },
+  ) => {
+    const response = await api.patch(`/curriculum-crosswalk/textbooks/${id}`, dto);
+    return response.data;
+  },
+
+  deleteCourseTextbook: async (id: string | number) => {
+    const response = await api.delete(`/curriculum-crosswalk/textbooks/${id}`);
+    return response.data;
+  },
+
   assignLessonReading: async (dto: {
     lessonId: number;
     textbookId: number;
@@ -171,14 +232,63 @@ export const wabonComplianceService = {
     return response.data;
   },
 
-  getLessonReadings: async (lessonId: string | number) => {
-    const response = await api.get(`/curriculum-crosswalk/readings/lesson/${lessonId}`);
+  listLessonReadings: async (
+    lessonId: string | number,
+    params?: ReadingQueryParams,
+  ): Promise<PaginatedResponse<LessonReading>> => {
+    const response = await api.get(`/curriculum-crosswalk/readings/lesson/${lessonId}`, {
+      params,
+    });
+    return extractPaginatedResponse<LessonReading>(response.data, "readings");
+  },
+
+  getLessonReadings: async (
+    lessonId: string | number,
+    params?: ReadingQueryParams,
+  ): Promise<LessonReading[]> => {
+    const response = await api.get(`/curriculum-crosswalk/readings/lesson/${lessonId}`, {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems<LessonReading>(response.data, "readings");
+  },
+
+  getLessonReadingById: async (id: string | number): Promise<LessonReading> => {
+    const response = await api.get<LessonReading>(`/curriculum-crosswalk/readings/${id}`);
+    return response.data;
+  },
+
+  updateLessonReading: async (
+    id: string | number,
+    dto: {
+      textbookId?: number;
+      chapters?: string;
+      pageRange?: string;
+    },
+  ) => {
+    const response = await api.patch(`/curriculum-crosswalk/readings/${id}`, dto);
+    return response.data;
+  },
+
+  deleteLessonReading: async (id: string | number) => {
+    const response = await api.delete(`/curriculum-crosswalk/readings/${id}`);
     return response.data;
   },
 
   // ── Study Groups ──
-  getCohortStudyGroups: async (cohortId: string | number) => {
-    const response = await api.get(`/study-groups/cohort/${cohortId}`);
+  getMyStudyGroups: async (params?: StudyGroupQueryParams): Promise<StudyGroup[]> => {
+    const response = await api.get("/study-groups/my", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems<StudyGroup>(response.data, "studyGroups");
+  },
+
+  getCohortStudyGroups: async (
+    cohortId: string | number,
+    params?: Omit<StudyGroupQueryParams, "cohortId">,
+  ) => {
+    const response = await api.get(`/study-groups/cohort/${cohortId}`, {
+      params: { pageSize: 100, ...params },
+    });
     return response.data;
   },
 

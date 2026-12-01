@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,7 +11,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Upload, Link as LinkIcon, File as FileIcon, X } from "lucide-react";
+import {
+  Upload,
+  Link as LinkIcon,
+  File as FileIcon,
+  FileText,
+} from "lucide-react";
 
 interface ContentModalProps {
   isOpen: boolean;
@@ -32,6 +38,7 @@ export const ContentModal = ({
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"PDF" | "VIDEO" | "TEXT">("PDF");
   const [url, setUrl] = useState("");
+  const [body, setBody] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [activeTab, setActiveTab] = useState("upload");
   const [isDownloadable, setIsDownloadable] = useState(true);
@@ -68,6 +75,7 @@ export const ContentModal = ({
     setTitle("");
     setType("PDF");
     setUrl("");
+    setBody("");
     setFile(null);
     setActiveTab("upload");
     setUploadProgress(0);
@@ -90,6 +98,14 @@ export const ContentModal = ({
       }
       formData.append("file", file);
       onAdd(formData);
+    } else if (activeTab === "text") {
+      onAdd({
+        lessonId: Number(lessonId),
+        title,
+        type: "TEXT",
+        body: body.trim(),
+        ...(isHealth ? { isDownloadable, visibility } : {}),
+      });
     } else {
       onAdd({
         lessonId: Number(lessonId),
@@ -163,7 +179,7 @@ export const ContentModal = ({
             onValueChange={setActiveTab}
             className="w-full"
           >
-            <TabsList className="grid w-full grid-cols-2 h-12 bg-slate-100/50 p-1">
+            <TabsList className="grid w-full grid-cols-3 h-12 bg-slate-100/50 p-1">
               <TabsTrigger
                 value="upload"
                 className="font-medium data-[state=active]:bg-white"
@@ -175,6 +191,13 @@ export const ContentModal = ({
                 className="font-medium data-[state=active]:bg-white"
               >
                 External Link
+              </TabsTrigger>
+              <TabsTrigger
+                value="text"
+                onClick={() => setType("TEXT")}
+                className="font-medium data-[state=active]:bg-white"
+              >
+                Written Text
               </TabsTrigger>
             </TabsList>
             <TabsContent value="upload" className="space-y-4 pt-4">
@@ -252,6 +275,21 @@ export const ContentModal = ({
                 </p>
               </div>
             </TabsContent>
+            <TabsContent value="text" className="space-y-4 pt-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-slate-500" />
+                  Written Content / Instructions
+                </label>
+                <Textarea
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder="Enter lesson reading, policy text, or agreement instructions..."
+                  rows={5}
+                  className="text-sm"
+                />
+              </div>
+            </TabsContent>
           </Tabs>
 
           {isHealth && (
@@ -298,7 +336,15 @@ export const ContentModal = ({
           </Button>
           <Button
             onClick={handleAdd}
-            disabled={isAdding || !title || (!file && !url)}
+            disabled={
+              isAdding ||
+              !title.trim() ||
+              (activeTab === "upload"
+                ? !file
+                : activeTab === "url"
+                  ? !url.trim()
+                  : !body.trim())
+            }
             className="bg-primary hover:bg-[#084B78] text-white font-medium px-8 border-0"
           >
             {isAdding ? "Adding..." : "Add Content"}

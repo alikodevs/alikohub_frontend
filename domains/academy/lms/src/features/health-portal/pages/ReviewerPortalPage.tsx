@@ -28,6 +28,8 @@ import {
   LogOut,
   Menu,
   X,
+  Trash2,
+  Search,
 } from "lucide-react";
 import { useLogout } from "@/features/auth/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -62,6 +64,7 @@ import {
   useCreateReviewerRequest,
   useReplyToReviewerRequest,
   useUpdateReviewerRequestStatus,
+  useDeleteReviewerRequest,
 } from "../hooks/useHealthPortal";
 import { healthReviewerService } from "../services/healthReviewerService";
 import { toast } from "sonner";
@@ -162,12 +165,20 @@ export const ReviewerPortalPage: React.FC = () => {
     useReviewerFacilities();
   const { data: crosswalkData, isLoading: crosswalkLoading } =
     useReviewerCrosswalk(activeCohortId);
+  const [reqStatusFilter, setReqStatusFilter] = useState<string>("ALL");
+  const [reqSearch, setReqSearch] = useState<string>("");
+  const [confirmDeleteReqId, setConfirmDeleteReqId] = useState<number | string | null>(null);
   const { data: requestsData = [], isLoading: requestsLoading } =
-    useReviewerRequests();
+    useReviewerRequests({
+      ...(reqStatusFilter !== "ALL" ? { status: reqStatusFilter } : {}),
+      ...(reqSearch.trim() ? { search: reqSearch.trim() } : {}),
+      ...(activeCohortId ? { cohortId: Number(activeCohortId) } : {}),
+    });
 
   const createReq = useCreateReviewerRequest();
   const replyReq = useReplyToReviewerRequest();
   const updateReqStatus = useUpdateReviewerRequestStatus();
+  const deleteReq = useDeleteReviewerRequest();
   const logout = useLogout();
 
   const handleDownloadExport = async (type: string) => {
@@ -1004,9 +1015,29 @@ export const ReviewerPortalPage: React.FC = () => {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-lg sm:text-xl font-bold text-slate-900">Requests &amp; Findings</h1>
-                <Button size="sm" onClick={() => setNewReqOpen(true)} className="bg-[#0F2A4A] text-white text-xs rounded-xl shrink-0">
-                  <Plus className="w-3.5 h-3.5 mr-1" /> New Request
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative w-44 sm:w-56">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Input
+                      value={reqSearch}
+                      onChange={(e) => setReqSearch(e.target.value)}
+                      placeholder="Filter requests..."
+                      className="h-8 pl-8 text-xs rounded-xl bg-white"
+                    />
+                  </div>
+                  <select
+                    value={reqStatusFilter}
+                    onChange={(e) => setReqStatusFilter(e.target.value)}
+                    className="h-8 px-2.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-700"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="OPEN">OPEN</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                  </select>
+                  <Button size="sm" onClick={() => setNewReqOpen(true)} className="bg-[#0F2A4A] text-white text-xs rounded-xl shrink-0">
+                    <Plus className="w-3.5 h-3.5 mr-1" /> New Request
+                  </Button>
+                </div>
               </div>
               {requestsLoading ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : requestsData.length === 0 ? (
                 <Card><CardContent className="py-10 text-center text-xs text-slate-500">No reviewer requests or findings yet.</CardContent></Card>
@@ -1025,6 +1056,31 @@ export const ReviewerPortalPage: React.FC = () => {
                             {req.status !== "RESOLVED" && (
                               <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => updateReqStatus.mutate({ id: req.id, status: "RESOLVED" })}>
                                 Mark Resolved
+                              </Button>
+                            )}
+                            {confirmDeleteReqId === req.id ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="h-7 px-2 text-[11px]"
+                                disabled={deleteReq.isPending}
+                                onClick={() =>
+                                  deleteReq.mutate(req.id, {
+                                    onSuccess: () => setConfirmDeleteReqId(null),
+                                  })
+                                }
+                              >
+                                Confirm
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => setConfirmDeleteReqId(req.id)}
+                                title="Delete request"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             )}
                           </div>

@@ -1,45 +1,116 @@
 import api from "@/lib/api";
 import type {
   OrientationStatus,
+  OrientationListQuery,
+  PaginatedOrientationList,
+  CreateOrientationPayload,
+  UpdateOrientationPayload,
   CompleteOrientationPayload,
   UpdateOrientationItemPayload,
+  DeleteOrientationItemPayload,
 } from "../types";
+
+const isRetryablePrefixError = (err: unknown): boolean => {
+  const status = (err as { response?: { status?: number } })?.response?.status;
+  return status === 404 || status === 400;
+};
+
+async function withAcademyFallback<T>(
+  primary: () => Promise<T>,
+  fallback: () => Promise<T>,
+  retryOnBadRequest = false,
+): Promise<T> {
+  try {
+    return await primary();
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404 || (retryOnBadRequest && isRetryablePrefixError(err))) {
+      return await fallback();
+    }
+    throw err;
+  }
+}
 
 export const orientationService = {
   /**
-   * Fetch orientation status for a student's cohort
-   * Verified Contract: GET {{baseUrl}}/academy/orientation/status/{{cohortId}}
+   * List paginated orientation records (GET /orientation)
    */
-  getOrientationStatus: async (cohortId: number): Promise<OrientationStatus> => {
-    try {
-      const response = await api.get<OrientationStatus>(
-        `/academy/orientation/status/${cohortId}`
-      );
-      return response.data;
-    } catch (err: any) {
-      // Fallback to direct path if proxy rewrite routes without prefix
-      if (err?.response?.status === 404 || err?.response?.status === 400) {
-        try {
-          const fallback = await api.get<OrientationStatus>(
-            `/orientation/status/${cohortId}`
-          );
-          return fallback.data;
-        } catch {
-          // Rethrow original error if fallback also fails
-        }
-      }
-      throw err;
-    }
+  listOrientations: async (
+    query?: OrientationListQuery,
+  ): Promise<PaginatedOrientationList> => {
+    const res = await withAcademyFallback(
+      () => api.get<PaginatedOrientationList>("/orientation", { params: query }),
+      () =>
+        api.get<PaginatedOrientationList>("/academy/orientation", {
+          params: query,
+        }),
+    );
+    return res.data;
   },
 
   /**
-   * Complete mandatory student orientation gate
-   * Verified Contract: POST {{baseUrl}}/academy/orientation/complete
-   * Submits strictly the 4 verified required fields: cohortId, orientationAttended, lmsTutorialCompleted, netiquetteSigned
+   * Create/initialize an orientation record (POST /orientation)
+   */
+  createOrientation: async (
+    payload: CreateOrientationPayload,
+  ): Promise<OrientationStatus> => {
+    const body = {
+      ...payload,
+      cohortId: Number(payload.cohortId),
+    };
+    const res = await withAcademyFallback(
+      () => api.post<OrientationStatus>("/orientation", body),
+      () => api.post<OrientationStatus>("/academy/orientation", body),
+    );
+    return res.data;
+  },
+
+  /**
+   * Fetch orientation status & 9-item checklist for a cohort (GET /orientation/status/:cohortId or /orientation/:cohortId)
+   * Supports optional ?userId= for instructors/admins inspecting a specific student.
+   */
+  getOrientationStatus: async (
+    cohortId: number,
+    userId?: string,
+  ): Promise<OrientationStatus> => {
+    const config = userId ? { params: { userId } } : undefined;
+    const res = await withAcademyFallback(
+      () =>
+        api.get<OrientationStatus>(
+          `/academy/orientation/status/${cohortId}`,
+          config,
+        ),
+      () =>
+        api.get<OrientationStatus>(`/orientation/status/${cohortId}`, config),
+      true,
+    );
+    return res.data;
+  },
+
+  /**
+   * Update bulk orientation checklist items or flags (PATCH /orientation/:cohortId)
+   */
+  updateOrientation: async (
+    cohortId: number,
+    payload: UpdateOrientationPayload,
+  ): Promise<OrientationStatus> => {
+    const res = await withAcademyFallback(
+      () => api.patch<OrientationStatus>(`/orientation/${cohortId}`, payload),
+      () =>
+        api.patch<OrientationStatus>(
+          `/academy/orientation/${cohortId}`,
+          payload,
+        ),
+    );
+    return res.data;
+  },
+
+  /**
+   * Complete mandatory student orientation gate (POST /orientation/complete)
    */
   completeOrientation: async (
-    payload: CompleteOrientationPayload
-  ): Promise<any> => {
+    payload: CompleteOrientationPayload,
+  ): Promise<OrientationStatus> => {
     const strictPayload = {
       cohortId: Number(payload.cohortId),
       orientationAttended: true as const,
@@ -47,75 +118,106 @@ export const orientationService = {
       netiquetteSigned: true as const,
     };
 
-    try {
-      const response = await api.post(
-        "/academy/orientation/complete",
-        strictPayload
-      );
-      return response.data;
-    } catch (err: any) {
-      if (err?.response?.status === 404) {
-        const fallback = await api.post(
-          "/orientation/complete",
-          strictPayload
-        );
-        return fallback.data;
-      }
-      throw err;
-    }
+    const res = await withAcademyFallback(
+      () =>
+        api.post<OrientationStatus>(
+          "/academy/orientation/complete",
+          strictPayload,
+        ),
+      () =>
+        api.post<OrientationStatus>("/orientation/complete", strictPayload),
+    );
+    return res.data;
   },
 
   /**
-   * Verify O-1 (Welcome session) for a specific student in a cohort
-   * Backend contract (orientation.controller.ts): PATCH /orientation/item with { cohortId, itemKey, completed, targetUserId }
+   * Verify O-1 (or another item) for a specific student in a cohort (PATCH /orientation/item)
    */
   verifyStudentOrientationItem: async (
     cohortId: number,
     studentUserId: string,
     itemKey: string,
-    completed: boolean
-  ): Promise<any> => {
-    const body = {
-      cohortId: Number(cohortId),
-      itemKey,
-      completed: Boolean(completed),
-      targetUserId: studentUserId,
-    };
-
-    try {
-      const response = await api.patch("/orientation/item", body);
-      return response.data;
-    } catch (err: any) {
-      if (err?.response?.status === 404) {
-        const fallback = await api.patch("/academy/orientation/item", body);
-        return fallback.data;
-      }
-      throw err;
-    }
+    completed: boolean,
+  ): Promise<OrientationStatus> => {
+    return completed
+      ? orientationService.updateOrientationItem({
+          cohortId: Number(cohortId),
+          itemKey,
+          completed: true,
+          targetUserId: studentUserId,
+        })
+      : orientationService.deleteOrientationItem({
+          cohortId: Number(cohortId),
+          itemKey,
+          targetUserId: studentUserId,
+        });
   },
 
   /**
-   * Update individual orientation checklist item (O-1..O-9)
-   * Endpoint: PATCH /orientation/item (O-1 requires INSTRUCTOR/ADMIN)
+   * Update individual orientation checklist item O-1..O-9 (PATCH /orientation/item)
    */
   updateOrientationItem: async (
-    payload: UpdateOrientationItemPayload
-  ): Promise<OrientationStatus | any> => {
+    payload: UpdateOrientationItemPayload,
+  ): Promise<OrientationStatus> => {
     const body = {
       cohortId: Number(payload.cohortId),
       itemKey: payload.itemKey,
       completed: Boolean(payload.completed),
+      ...(payload.targetUserId ? { targetUserId: payload.targetUserId } : {}),
     };
 
-    try {
-      const response = await api.patch("/orientation/item", body);
-      return response.data;
-    } catch (err: any) {
-      if (err?.response?.status === 404) {
-        const fallback = await api.patch("/academy/orientation/item", body);
-        return fallback.data;
-      }
-      throw err;
-    }
+    const res = await withAcademyFallback(
+      () => api.patch<OrientationStatus>("/orientation/item", body),
+      () => api.patch<OrientationStatus>("/academy/orientation/item", body),
+    );
+    return res.data;
+  },
+
+  /**
+   * Uncheck/remove a single orientation item (DELETE /orientation/item)
+   */
+  deleteOrientationItem: async (
+    payload: DeleteOrientationItemPayload,
+  ): Promise<OrientationStatus> => {
+    const body = {
+      cohortId: Number(payload.cohortId),
+      itemKey: payload.itemKey,
+      ...(payload.targetUserId ? { targetUserId: payload.targetUserId } : {}),
+    };
+
+    const res = await withAcademyFallback(
+      () =>
+        api.delete<OrientationStatus>("/orientation/item", {
+          data: body,
+        }),
+      () =>
+        api.delete<OrientationStatus>("/academy/orientation/item", {
+          data: body,
+        }),
+    );
+    return res.data;
+  },
+
+  /**
+   * Delete or reset an orientation record and clear Module 0 progress (DELETE /orientation/:cohortId)
+   */
+  deleteOrientation: async (
+    cohortId: number,
+    userId?: string,
+  ): Promise<{ deleted: boolean; cohortId: number; userId: string }> => {
+    const config = userId ? { params: { userId } } : undefined;
+    const res = await withAcademyFallback(
+      () =>
+        api.delete<{ deleted: boolean; cohortId: number; userId: string }>(
+          `/orientation/${cohortId}`,
+          config,
+        ),
+      () =>
+        api.delete<{ deleted: boolean; cohortId: number; userId: string }>(
+          `/academy/orientation/${cohortId}`,
+          config,
+        ),
+    );
+    return res.data;
   },
 };

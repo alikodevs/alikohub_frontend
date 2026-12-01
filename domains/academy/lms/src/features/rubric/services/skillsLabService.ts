@@ -1,57 +1,161 @@
 import api from "@/lib/api";
-import type { Skill, SkillCheckoff, SkillsLabMatrix } from "../types";
+import {
+  extractPaginatedResponse,
+  type ListQueryParams,
+  type PaginatedResponse,
+} from "@/lib/pagination";
+import type {
+  Skill,
+  SkillCheckoff,
+  SkillsLabMatrix,
+  UpsertSkillDto,
+} from "../types";
+
+export interface SkillsQueryParams extends ListQueryParams {
+  category?: string;
+  taughtInUnit?: string;
+}
+
+export interface CheckoffsQueryParams extends ListQueryParams {
+  cohortId?: number | string;
+  skillId?: number | string;
+  studentUserId?: string;
+  passed?: boolean;
+}
+
+export interface InstructorDirectoryQueryParams extends ListQueryParams {
+  dohVerified?: boolean;
+  approved?: boolean;
+}
+
+export interface InstructorCredentialDto {
+  rnLicenseNumber: string;
+  rnLicenseExpiration: string;
+  yearsLongTermCareExp: number;
+  trainTheTrainerCertUrl?: string;
+  wabonApprovalLetterUrl?: string;
+}
+
+export interface InstructorCredentialRecord extends InstructorCredentialDto {
+  id?: number | string;
+  userId?: string;
+  firebaseId?: string;
+  approved?: boolean;
+  isDirectorApproved?: boolean;
+  complianceStatus?: string;
+  approvedAt?: string | null;
+  dohVerifiedAt?: string | null;
+  isTrainTheTrainerCertified?: boolean;
+  user?: {
+    firebaseId?: string;
+    firstname?: string;
+    lastname?: string;
+    email?: string;
+  };
+}
+
+export interface CohortSkillsSummary {
+  cohortId?: number;
+  totalStudents?: number;
+  enrolledStudents?: number;
+  ratio?: string;
+  ratioCompliant?: boolean;
+  labRatio?:
+    | string
+    | {
+        enrolledStudents?: number;
+        instructorCount?: number;
+        currentRatio?: string;
+        maxAllowedRatio?: string;
+        isWithinRatio?: boolean;
+      };
+}
+
+function normalizeSkill(raw: unknown): Skill {
+  const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const rawSteps = Array.isArray(s.criticalSteps)
+    ? s.criticalSteps
+    : Array.isArray(s.steps)
+      ? s.steps
+      : [];
+  const criticalSteps = rawSteps.map((step) => String(step));
+  const title = String(s.title ?? s.name ?? "");
+  const name = String(s.name ?? s.title ?? "");
+
+  return {
+    ...(s as unknown as Skill),
+    id: (s.id as string | number) ?? "",
+    skillNumber: String(s.skillNumber ?? ""),
+    title,
+    name,
+    category: String(s.category ?? ""),
+    description: String(s.description ?? ""),
+    criticalSteps,
+    steps: criticalSteps,
+    passingScore: Number(s.passingScore ?? 0),
+    taughtInUnit: typeof s.taughtInUnit === "string" ? s.taughtInUnit : s.taughtInUnit === null ? null : undefined,
+    demoVideoUrl: typeof s.demoVideoUrl === "string" ? s.demoVideoUrl : s.demoVideoUrl === null ? null : undefined,
+  };
+}
+
+function buildSkillPayload(dto: UpsertSkillDto, isUpdate = false): Record<string, unknown> {
+  const steps = Array.isArray(dto.steps)
+    ? dto.steps
+    : Array.isArray(dto.criticalSteps)
+      ? dto.criticalSteps
+      : undefined;
+  const payload: Record<string, unknown> = {};
+  if (dto.skillNumber !== undefined) payload.skillNumber = dto.skillNumber.trim();
+  const resolvedName = dto.name ?? dto.title;
+  if (resolvedName !== undefined) payload.name = resolvedName.trim();
+  if (dto.category !== undefined) payload.category = dto.category.trim();
+  if (steps !== undefined) payload.steps = steps;
+  else if (!isUpdate) payload.steps = [];
+  if (dto.taughtInUnit !== undefined) {
+    payload.taughtInUnit = dto.taughtInUnit ? dto.taughtInUnit.trim() : null;
+  }
+  if (dto.demoVideoUrl !== undefined) {
+    payload.demoVideoUrl = dto.demoVideoUrl ? dto.demoVideoUrl.trim() : null;
+  }
+  return payload;
+}
 
 export const skillsLabService = {
   /**
    * Register a new core NA competency skill
    * Backend: POST /skills-lab/skills (CreateCoreSkillSchema)
    */
-  createSkill: async (dto: {
-    skillNumber: string;
-    name?: string;
-    title?: string;
-    category: string;
-    steps?: string[];
-    criticalSteps?: string[];
-  }): Promise<Skill> => {
-    const steps =
-      Array.isArray(dto.steps) && dto.steps.length > 0
-        ? dto.steps
-        : Array.isArray(dto.criticalSteps)
-        ? dto.criticalSteps
-        : [];
-    const payload = {
-      skillNumber: dto.skillNumber.trim(),
-      name: (dto.name || dto.title || "").trim(),
-      category: dto.category.trim(),
-      steps,
-    };
-    const response = await api.post<Skill>("/skills-lab/skills", payload);
-    return response.data;
+  createSkill: async (dto: UpsertSkillDto): Promise<Skill> => {
+    const payload = buildSkillPayload(dto, false);
+    const response = await api.post("/skills-lab/skills", payload);
+    return normalizeSkill(response.data);
   },
 
   /**
-   * List all core nursing assistant skills
+   * List core nursing assistant skills (paginated envelope aware)
    * GET /skills-lab/skills
    */
-  getSkills: async (): Promise<Skill[]> => {
-    const response = await api.get<Skill[] | { skills: Skill[] }>(
-      "/skills-lab/skills"
-    );
-    const data = response.data;
-    const rawList = Array.isArray(data)
-      ? data
-      : data && Array.isArray((data as any).skills)
-      ? (data as any).skills
-      : [];
-    return rawList.map((s: any) => ({
-      ...s,
-      title: s.title || s.name || "",
-      name: s.name || s.title || "",
-      category: s.category || "",
-      criticalSteps: Array.isArray(s.criticalSteps) ? s.criticalSteps : [],
-      passingScore: s.passingScore ?? 0,
-    }));
+  listSkills: async (
+    params?: SkillsQueryParams,
+  ): Promise<PaginatedResponse<Skill>> => {
+    const response = await api.get("/skills-lab/skills", { params });
+    const paginated = extractPaginatedResponse<unknown>(response.data, "skills");
+    return {
+      ...paginated,
+      items: paginated.items.map(normalizeSkill),
+    };
+  },
+
+  /**
+   * List all core nursing assistant skills as an array
+   * GET /skills-lab/skills
+   */
+  getSkills: async (params?: SkillsQueryParams): Promise<Skill[]> => {
+    const result = await skillsLabService.listSkills({
+      pageSize: 100,
+      ...params,
+    });
+    return result.items;
   },
 
   /**
@@ -109,7 +213,7 @@ export const skillsLabService = {
       dto.evaluatorNotes ||
       dto.notes;
 
-    const payload: Record<string, any> = {};
+    const payload: Record<string, unknown> = {};
     if (isPassed !== undefined) payload.passed = isPassed;
     if (dto.attempts !== undefined) payload.attempts = Number(dto.attempts);
     if (commentsText !== undefined) payload.comments = commentsText;
@@ -122,12 +226,65 @@ export const skillsLabService = {
   },
 
   /**
+   * List recorded skill checkoff attempts (filterable & paginated)
+   * Backend: GET /skills-lab/checkoffs
+   */
+  listCheckoffs: async (
+    params?: CheckoffsQueryParams,
+  ): Promise<PaginatedResponse<SkillCheckoff>> => {
+    const response = await api.get("/skills-lab/checkoffs", { params });
+    return extractPaginatedResponse<SkillCheckoff>(response.data, "checkoffs");
+  },
+
+  /**
+   * Get single skill checkoff attempt by ID
+   * Backend: GET /skills-lab/checkoffs/:checkoffId
+   */
+  getCheckoff: async (checkoffId: string | number): Promise<SkillCheckoff> => {
+    const response = await api.get<SkillCheckoff>(
+      `/skills-lab/checkoffs/${checkoffId}`,
+    );
+    return response.data;
+  },
+
+  /**
+   * Delete skill checkoff attempt by ID
+   * Backend: DELETE /skills-lab/checkoffs/:checkoffId
+   */
+  deleteCheckoff: async (checkoffId: string | number): Promise<unknown> => {
+    const response = await api.delete(`/skills-lab/checkoffs/${checkoffId}`);
+    return response.data;
+  },
+
+  /**
+   * Update core skill definition
+   * Backend: PATCH /skills-lab/skills/:skillId
+   */
+  updateSkill: async (
+    skillId: string | number,
+    dto: UpsertSkillDto,
+  ): Promise<Skill> => {
+    const payload = buildSkillPayload(dto, true);
+    const response = await api.patch(`/skills-lab/skills/${skillId}`, payload);
+    return normalizeSkill(response.data);
+  },
+
+  /**
+   * Delete core skill definition
+   * Backend: DELETE /skills-lab/skills/:skillId
+   */
+  deleteSkill: async (skillId: string | number): Promise<unknown> => {
+    const response = await api.delete(`/skills-lab/skills/${skillId}`);
+    return response.data;
+  },
+
+  /**
    * Get core skill by ID
    * Backend: GET /skills-lab/skills/:skillId
    */
   getSkill: async (skillId: string | number): Promise<Skill> => {
-    const response = await api.get<Skill>(`/skills-lab/skills/${skillId}`);
-    return response.data;
+    const response = await api.get(`/skills-lab/skills/${skillId}`);
+    return normalizeSkill(response.data);
   },
 
   /**
@@ -137,8 +294,8 @@ export const skillsLabService = {
   getStudentMatrix: async (
     studentUserId: string,
     cohortId: string | number
-  ): Promise<any> => {
-    const response = await api.get(
+  ): Promise<SkillsLabMatrix> => {
+    const response = await api.get<SkillsLabMatrix>(
       `/skills-lab/matrix/student/${studentUserId}/cohort/${cohortId}`
     );
     return response.data;
@@ -154,8 +311,11 @@ export const skillsLabService = {
     yearsLongTermCareExp: number;
     trainTheTrainerCertUrl?: string;
     wabonApprovalLetterUrl?: string;
-  }): Promise<any> => {
-    const response = await api.post("/instructors/credentials", dto);
+  }): Promise<InstructorCredentialRecord> => {
+    const response = await api.post<InstructorCredentialRecord>(
+      "/instructors/credentials",
+      dto,
+    );
     return response.data;
   },
 
@@ -169,8 +329,11 @@ export const skillsLabService = {
     yearsLongTermCareExp?: number;
     trainTheTrainerCertUrl?: string;
     wabonApprovalLetterUrl?: string;
-  }): Promise<any> => {
-    const response = await api.put("/instructors/credentials", dto);
+  }): Promise<InstructorCredentialRecord> => {
+    const response = await api.put<InstructorCredentialRecord>(
+      "/instructors/credentials",
+      dto,
+    );
     return response.data;
   },
 
@@ -178,22 +341,58 @@ export const skillsLabService = {
    * Get Instructor WABON Credential
    * Backend: GET /instructors/credentials/:instructorUserId
    */
-  getInstructorCredentials: async (instructorUserId: string): Promise<any> => {
+  getInstructorCredentials: async (
+    instructorUserId: string,
+  ): Promise<InstructorCredentialRecord | null> => {
     try {
-      const response = await api.get(`/instructors/credentials/${instructorUserId}`);
+      const response = await api.get<InstructorCredentialRecord>(
+        `/instructors/credentials/${instructorUserId}`,
+      );
       return response.data;
-    } catch (err: any) {
-      if (err.response?.status === 404) return null;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404) return null;
       throw err;
     }
+  },
+
+  /**
+   * Remove Instructor WABON Credentials
+   * Backend: DELETE /instructors/credentials/:instructorUserId
+   */
+  deleteInstructorCredentials: async (
+    instructorUserId: string,
+  ): Promise<unknown> => {
+    const response = await api.delete(
+      `/instructors/credentials/${instructorUserId}`,
+    );
+    return response.data;
+  },
+
+  /**
+   * List All Registered Instructors & Credentials (Admin / Commission Auditor)
+   * Backend: GET /instructors/all
+   */
+  listAllInstructors: async (
+    params?: InstructorDirectoryQueryParams,
+  ): Promise<PaginatedResponse<InstructorCredentialRecord>> => {
+    const response = await api.get("/instructors/all", { params });
+    return extractPaginatedResponse<InstructorCredentialRecord>(
+      response.data,
+      "instructors",
+    );
   },
 
   /**
    * Get Cohort Skills Lab Summary (10:1 lab ratio & progress)
    * Backend: GET /skills-lab/cohort/:cohortId/summary
    */
-  getCohortSkillsSummary: async (cohortId: string | number): Promise<any> => {
-    const response = await api.get(`/skills-lab/cohort/${cohortId}/summary`);
+  getCohortSkillsSummary: async (
+    cohortId: string | number,
+  ): Promise<CohortSkillsSummary> => {
+    const response = await api.get<CohortSkillsSummary>(
+      `/skills-lab/cohort/${cohortId}/summary`,
+    );
     return response.data;
   },
 };

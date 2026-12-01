@@ -41,6 +41,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DiscussionForumView } from "@/features/rubric/components/DiscussionForumView";
 import { LessonReadingsTab } from "./LessonReadingsTab";
+import { LessonChecklistBuilderTab } from "./LessonChecklistBuilderTab";
+import {
+  extractLessonChecklistContents,
+  isChecklistContent,
+  isOrientationModuleLike,
+} from "@/features/orientation/utils";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { isHealthCourse } from "@/hooks/useAcademy";
 import { sanitizeNumericString } from "@/components/ui/numeric-input";
@@ -56,6 +62,19 @@ interface CurriculumTabProps {
   isUpdatingModule?: boolean;
   isUpdatingLesson?: boolean;
   onAddContent: (moduleId: string, lessonId: string) => void;
+  onCreateChecklistContent?: (data: {
+    lessonId: string;
+    title: string;
+    type: string;
+    body?: string;
+    visibility?: string;
+    isDownloadable?: boolean;
+  }) => Promise<unknown>;
+  onUpdateChecklistContent?: (
+    contentId: string,
+    data: { title?: string; body?: string },
+  ) => Promise<unknown>;
+  isSavingChecklistContent?: boolean;
   onAddExercise: (
     moduleId: string,
     lessonId: string,
@@ -99,6 +118,9 @@ export const CurriculumTab = ({
   isUpdatingModule = false,
   isUpdatingLesson = false,
   onAddContent,
+  onCreateChecklistContent,
+  onUpdateChecklistContent,
+  isSavingChecklistContent = false,
   onAddExercise,
   onEditExercise,
   onDeleteModule,
@@ -210,7 +232,11 @@ export const CurriculumTab = ({
       lessonId: lesson.id,
     });
     setEditingLessonId(null);
-    setLessonActiveTab("materials");
+    setLessonActiveTab(
+      lesson?.type === "CHECKLIST" || lesson?.type === "SIGNATURE"
+        ? "checklist"
+        : "materials",
+    );
   };
 
   const handleUpdateModuleSave = () => {
@@ -612,7 +638,15 @@ export const CurriculumTab = ({
                           {lesson.title}
                         </h4>
                         <span className="text-xs text-slate-400">
-                          {lesson.contents?.length || 0} materials &bull; {lesson.exercises?.length || 0} assessments
+                          {
+                            (lesson.contents || []).filter(
+                              (c: any) => !isChecklistContent(c),
+                            ).length
+                          }{" "}
+                          materials &bull;{" "}
+                          {extractLessonChecklistContents(lesson).length}{" "}
+                          checklist &bull; {lesson.exercises?.length || 0}{" "}
+                          assessments
                         </span>
                       </div>
                     </div>
@@ -639,7 +673,23 @@ export const CurriculumTab = ({
     }
 
     if (type === "LESSON") {
-      const lesson = data;
+      const parentModule = course?.modules?.find(
+        (m) =>
+          m.id.toString() === String(selectedItem.moduleId ?? data?.moduleId),
+      );
+      const lesson =
+        parentModule?.lessons?.find(
+          (l) => l.id.toString() === String(selectedItem.lessonId ?? data?.id),
+        ) || data;
+      const mediaContents = (lesson.contents || []).filter(
+        (c: any) => !isChecklistContent(c),
+      );
+      const checklistContents = extractLessonChecklistContents(lesson);
+      const defaultCohortId =
+        Number(
+          (course as { cohorts?: Array<{ id?: number }> } | undefined)
+            ?.cohorts?.[0]?.id,
+        ) || null;
       return (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500">
           <div className="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm transition-all mb-8 space-y-5">
@@ -687,7 +737,12 @@ export const CurriculumTab = ({
                   <div className="w-1 h-1 rounded-full bg-slate-300" />
                   <div className="flex items-center gap-1.5">
                     <Book className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{lesson.contents?.length || 0} materials</span>
+                    <span>{mediaContents.length} materials</span>
+                  </div>
+                  <div className="w-1 h-1 rounded-full bg-slate-300" />
+                  <div className="flex items-center gap-1.5">
+                    <ClipboardList className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{checklistContents.length} checklist items</span>
                   </div>
                 </div>
               </div>
@@ -904,12 +959,18 @@ export const CurriculumTab = ({
             onValueChange={setLessonActiveTab}
             className="w-full"
           >
-            <TabsList className="bg-transparent border-b border-slate-200 w-full justify-start rounded-none h-auto p-0 gap-8">
+            <TabsList className="bg-transparent border-b border-slate-200 w-full justify-start rounded-none h-auto p-0 gap-8 overflow-x-auto">
               <TabsTrigger
                 value="materials"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium text-slate-500 data-[state=active]:text-primary pb-3 px-0 transition-all text-[13.5px]"
               >
-                Materials
+                Materials ({mediaContents.length})
+              </TabsTrigger>
+              <TabsTrigger
+                value="checklist"
+                className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium text-slate-500 data-[state=active]:text-primary pb-3 px-0 transition-all text-[13.5px]"
+              >
+                Checklist ({checklistContents.length})
               </TabsTrigger>
               <TabsTrigger
                 value="assessments"
@@ -928,7 +989,7 @@ export const CurriculumTab = ({
             <TabsContent value="materials" className="mt-6">
               <div className="space-y-4">
                 <div className="space-y-3">
-                  {lesson.contents?.map((content: any) => (
+                  {mediaContents.map((content: any) => (
                     <div
                       key={content.id}
                       className="p-4 rounded-2xl border border-slate-200 bg-white flex items-center justify-between group hover:border-primary/40 hover:shadow-sm transition-all"
@@ -1114,6 +1175,29 @@ export const CurriculumTab = ({
                   )}
                 </div>
               </div>
+            </TabsContent>
+
+            <TabsContent value="checklist" className="mt-6">
+              <LessonChecklistBuilderTab
+                lesson={lesson}
+                moduleIsOrientation={isOrientationModuleLike(parentModule)}
+                defaultCohortId={defaultCohortId}
+                isHealth={isHealth}
+                isBusy={isSavingChecklistContent}
+                isSavingLesson={isUpdatingLesson}
+                onCreateChecklistContent={(contentData) =>
+                  onCreateChecklistContent
+                    ? onCreateChecklistContent(contentData)
+                    : Promise.resolve()
+                }
+                onUpdateChecklistContent={(cid, contentData) =>
+                  onUpdateChecklistContent
+                    ? onUpdateChecklistContent(cid, contentData)
+                    : Promise.resolve()
+                }
+                onDeleteChecklistContent={onDeleteContent}
+                onUpdateLesson={onUpdateLesson}
+              />
             </TabsContent>
 
             <TabsContent value="readings" className="mt-6">

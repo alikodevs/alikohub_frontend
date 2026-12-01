@@ -1,4 +1,12 @@
 import api from "@/lib/api";
+import { extractListItems, type ListQueryParams } from "@/lib/pagination";
+
+export interface ReviewerRequestQueryParams extends ListQueryParams {
+  status?: string;
+  category?: string;
+  courseId?: number;
+  cohortId?: number;
+}
 
 export const healthReviewerService = {
   getOverview: async (cohortId?: number) => {
@@ -91,8 +99,15 @@ export const healthReviewerService = {
     return data;
   },
 
-  listRequests: async () => {
-    const { data } = await api.get("/health/reviewer/requests");
+  listRequests: async (params?: ReviewerRequestQueryParams) => {
+    const { data } = await api.get("/health/reviewer/requests", {
+      params: { pageSize: 100, ...params },
+    });
+    return extractListItems(data);
+  },
+
+  getRequestById: async (id: number | string) => {
+    const { data } = await api.get(`/health/reviewer/requests/${id}`);
     return data;
   },
 
@@ -119,6 +134,11 @@ export const healthReviewerService = {
     const { data } = await api.patch(`/health/reviewer/requests/${id}/status`, {
       status,
     });
+    return data;
+  },
+
+  deleteRequest: async (id: number | string) => {
+    const { data } = await api.delete(`/health/reviewer/requests/${id}`);
     return data;
   },
 };

@@ -1,17 +1,38 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { wabonComplianceService } from "../services/wabonComplianceService";
+import {
+  wabonComplianceService,
+  type StudyGroupQueryParams,
+} from "../services/wabonComplianceService";
 import type { StudyGroup, CreateStudyGroupDto } from "../types";
+import { extractListItems } from "@/lib/pagination";
 import { toast } from "sonner";
 
-export const useCohortStudyGroups = (cohortId?: string | number) => {
+export const useMyStudyGroups = (
+  params?: StudyGroupQueryParams,
+  enabled = true,
+) => {
+  return useQuery<StudyGroup[]>({
+    queryKey: ["study-groups", "my", params],
+    queryFn: () => wabonComplianceService.getMyStudyGroups(params),
+    enabled,
+  });
+};
+
+export const useCohortStudyGroups = (
+  cohortId?: string | number,
+  params?: Omit<StudyGroupQueryParams, "cohortId">,
+) => {
   const numId = cohortId && !isNaN(Number(cohortId)) ? Number(cohortId) : null;
   return useQuery<StudyGroup[]>({
-    queryKey: ["study-groups", "cohort", numId],
+    queryKey: ["study-groups", "cohort", numId, params],
     queryFn: async () => {
       if (!numId) return [];
       try {
-        const res = await wabonComplianceService.getCohortStudyGroups(numId);
-        return Array.isArray(res) ? res : (res as any)?.items || [];
+        const res = await wabonComplianceService.getCohortStudyGroups(
+          numId,
+          params,
+        );
+        return extractListItems<StudyGroup>(res, "studyGroups");
       } catch (err) {
         console.warn("[useCohortStudyGroups] Error loading cohort study groups:", err);
         return [];
@@ -29,6 +50,10 @@ export const useStudyGroup = (id?: string | number) => {
   });
 };
 
+const getSgErr = (err: unknown, fallback: string) =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data
+    ?.message || fallback;
+
 export const useCreateStudyGroupMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -40,8 +65,8 @@ export const useCreateStudyGroupMutation = () => {
       });
       toast.success("Study group created");
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Failed to create study group");
+    onError: (err: unknown) => {
+      toast.error(getSgErr(err, "Failed to create study group"));
     },
   });
 };
@@ -57,8 +82,8 @@ export const useJoinStudyGroupMutation = () => {
       });
       toast.success("Joined study group");
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Failed to join study group");
+    onError: (err: unknown) => {
+      toast.error(getSgErr(err, "Failed to join study group"));
     },
   });
 };
@@ -74,8 +99,8 @@ export const useLeaveStudyGroupMutation = () => {
       });
       toast.success("Left study group");
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Failed to leave study group");
+    onError: (err: unknown) => {
+      toast.error(getSgErr(err, "Failed to leave study group"));
     },
   });
 };
@@ -96,8 +121,8 @@ export const useUpdateStudyGroupMutation = () => {
       });
       toast.success("Study group updated");
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Failed to update study group");
+    onError: (err: unknown) => {
+      toast.error(getSgErr(err, "Failed to update study group"));
     },
   });
 };
@@ -113,8 +138,8 @@ export const useDeleteStudyGroupMutation = () => {
       });
       toast.success("Study group removed");
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Failed to delete study group");
+    onError: (err: unknown) => {
+      toast.error(getSgErr(err, "Failed to delete study group"));
     },
   });
 };

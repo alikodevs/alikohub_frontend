@@ -145,7 +145,8 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
   const [contactSearchQuery, setContactSearchQuery] = useState("");
 
   // Refs
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatRootRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Data hooks
@@ -173,17 +174,26 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
   useJoinConversation(activeConversationId);
   useMessageListener(activeConversationId);
 
-  // Auto-scroll
+  // Auto-scroll ONLY the inner messages list so outer headers & controls stay visible
   useEffect(() => {
-    if (messages?.length) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages?.length && messagesContainerRef.current) {
+      const container = messagesContainerRef.current;
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
     }
   }, [messages]);
 
-  // Focus input on active conversation
+  // Reset outer scroll to top & focus input without scrolling ancestor containers when picking a chat
   useEffect(() => {
     if (activeConversationId != null) {
-      setTimeout(() => inputRef.current?.focus(), 100);
+      window.scrollTo({ top: 0 });
+      chatRootRef.current?.closest("main")?.scrollTo({ top: 0 });
+      const timer = setTimeout(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      }, 100);
+      return () => clearTimeout(timer);
     }
   }, [activeConversationId]);
 
@@ -336,7 +346,7 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
   const renderSidebar = () => (
     <div
       className={cn(
-        "flex flex-col h-full bg-white border-r border-slate-200/80",
+        "flex flex-col h-full min-h-0 overflow-hidden bg-white border-r border-slate-200/80",
         "w-full md:w-80 lg:w-[360px] shrink-0",
         mobileShowChat ? "hidden md:flex" : "flex"
       )}
@@ -392,7 +402,7 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
       </div>
 
       {/* Conversations List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100/80">
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100/80">
         {convsLoading ? (
           <div className="p-3 space-y-3">
             {Array(5)
@@ -575,7 +585,7 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
     return (
       <div
         className={cn(
-          "flex-1 flex flex-col min-w-0 bg-white",
+          "flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-white",
           !mobileShowChat && "hidden md:flex"
         )}
       >
@@ -632,7 +642,10 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
         </div>
 
         {/* Messages Stream Area */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-3 bg-white">
+        <div
+          ref={messagesContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto p-6 space-y-3 bg-white"
+        >
           {msgsLoading ? (
             <div className="flex items-center justify-center h-full">
               <Loader2 className="w-6 h-6 animate-spin text-[#0A65A0]" />
@@ -701,7 +714,6 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
                   </AnimatePresence>
                 </div>
               ))}
-              <div ref={messagesEndRef} />
             </>
           )}
         </div>
@@ -749,17 +761,17 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
 
   // ── Main Layout ─────────────────────────────────────────────────────────────
   const chatWindow = (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex h-[calc(100vh-13.5rem)] min-h-[580px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-1 min-h-0">
       {renderSidebar()}
       {renderChatPanel()}
     </div>
   );
 
   const content = (
-    <div className="min-h-screen bg-[#F7F9FC]">
-      <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
+    <div ref={chatRootRef} className="flex-1 min-h-0 h-full flex flex-col overflow-hidden bg-[#F7F9FC]">
+      <div className="flex-1 min-h-0 w-full flex flex-col p-4 sm:p-6 md:p-8 gap-4 md:gap-6 max-w-7xl mx-auto">
         {/* Header Bar matching V2 Page 23 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+        <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] flex items-center justify-center shrink-0">
@@ -880,7 +892,7 @@ export const ChatPage = ({ layoutless = false }: ChatPageProps) => {
 
   if (layoutless) {
     return (
-      <div className="h-full w-full bg-white flex overflow-hidden">
+      <div ref={chatRootRef} className="flex-1 min-h-0 h-full w-full bg-white flex overflow-hidden">
         {renderSidebar()}
         {renderChatPanel()}
       </div>

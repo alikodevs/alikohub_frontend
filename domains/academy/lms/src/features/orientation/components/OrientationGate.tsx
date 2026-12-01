@@ -3,6 +3,11 @@ import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { useUser, usePortalMode } from "@/features/auth/hooks/useAuth";
 import { useEnrollments, useCourseDetails, isHealthCourse } from "@/hooks/useAcademy";
 import { useOrientationStatus } from "../hooks/useOrientation";
+import {
+  countCompletedOrientationItems,
+  extractOrientationChecklistMap,
+  getTotalOrientationItemsCount,
+} from "../utils";
 import { useMyAdmissionsApplication } from "@/features/admissions/hooks/useAdmissions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -153,6 +158,9 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
   }
 
   const isOrientationDone = Boolean(status?.orientationCompleted);
+  const orientationCount = countCompletedOrientationItems(status);
+  const orientationTotal = getTotalOrientationItemsCount(status);
+  const orientationMap = extractOrientationChecklistMap(status);
   const isAgreementDone = Boolean(
     myApplication?.agreementSigned ||
       myApplication?.agreementSignedAt ||
@@ -201,7 +209,11 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Orientation Checklist:</span>
                 <span className={isOrientationDone ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
-                  {isOrientationDone ? "Completed" : "Incomplete"}
+                  {isOrientationDone
+                    ? "Completed"
+                    : orientationCount > 0
+                      ? `${orientationCount}${orientationTotal > 0 ? `/${orientationTotal}` : ""} verified${!orientationMap["O-1"] && orientationTotal > 0 && orientationCount >= orientationTotal - 1 ? " (awaiting O-1)" : ""}`
+                      : "Incomplete"}
                 </span>
               </div>
               <div className="flex items-center justify-between">

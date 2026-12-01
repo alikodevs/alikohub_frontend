@@ -28,6 +28,7 @@ import {
   useMyTransactions,
   checkHasHealthEnrollment,
 } from "@/hooks/useAcademy";
+import { extractTransactionsList } from "@/services/paymentService";
 
 const achieveNav = [
   { label: "Certifications", to: "/certifications", icon: Award },
@@ -63,10 +64,10 @@ const StudentSidebar = ({ isOpen = false, onClose }: StudentSidebarProps) => {
   const { data: myTransactions } = useMyTransactions();
 
   const completedTxCourseIds = new Set(
-    myTransactions
-      ?.filter((tx: any) => tx.status === "COMPLETED")
-      .map((tx: any) => (tx.metadata as any)?.courseId)
-      .filter(Boolean) || [],
+    extractTransactionsList(myTransactions)
+      .filter((tx) => tx.status === "COMPLETED")
+      .map((tx) => tx.metadata?.courseId)
+      .filter(Boolean),
   );
 
   const activeEnrollmentsCount =

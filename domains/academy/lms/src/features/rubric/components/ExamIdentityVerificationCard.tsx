@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { admissionsService } from "@/features/admissions/services/admissionsService";
+import { normalizeStorageUrl } from "@/lib/mediaUrl";
 import { toast } from "sonner";
 
 interface ExamIdentityVerificationCardProps {
@@ -17,8 +18,12 @@ interface ExamIdentityVerificationCardProps {
   questionsCount: number;
   attestationChecked: boolean;
   onAttestationChange: (checked: boolean) => void;
-  onBeginExam: (capture: { idPhotoUrl?: string; webcamSnapUrl?: string }) => void;
+  onBeginExam: (capture: {
+    idPhotoUrl?: string;
+    webcamSnapUrl?: string;
+  }) => void | Promise<void>;
   isReadOnlyPreview?: boolean;
+  isStartingExam?: boolean;
 }
 
 export const ExamIdentityVerificationCard: React.FC<
@@ -30,6 +35,7 @@ export const ExamIdentityVerificationCard: React.FC<
   onAttestationChange,
   onBeginExam,
   isReadOnlyPreview = false,
+  isStartingExam = false,
 }) => {
   const [idPhotoUrl, setIdPhotoUrl] = useState<string>("");
   const [webcamSnapUrl, setWebcamSnapUrl] = useState<string>("");
@@ -66,9 +72,18 @@ export const ExamIdentityVerificationCard: React.FC<
     target: "id" | "webcam"
   ) => {
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file (JPG, PNG, or WebP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Verification image must be smaller than 5MB.");
+      return;
+    }
     setUploadingField(target);
     try {
-      const url = await admissionsService.uploadDocumentFile(file);
+      const rawUrl = await admissionsService.uploadDocumentFile(file);
+      const url = normalizeStorageUrl(rawUrl);
       if (!url) {
         toast.error("Upload failed. Please try another file.");
         return;
@@ -193,9 +208,13 @@ export const ExamIdentityVerificationCard: React.FC<
             <span className="text-xs font-bold text-slate-800">
               1. Government Photo ID
             </span>
-            {idPhotoUrl && (
+            {idPhotoUrl ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Captured
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800">
+                Required
               </span>
             )}
           </div>
@@ -228,9 +247,13 @@ export const ExamIdentityVerificationCard: React.FC<
             <span className="text-xs font-bold text-slate-800">
               2. Candidate Webcam Snapshot
             </span>
-            {webcamSnapUrl && (
+            {webcamSnapUrl ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Captured
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800">
+                Required
               </span>
             )}
           </div>
@@ -321,6 +344,21 @@ export const ExamIdentityVerificationCard: React.FC<
         </p>
       </div>
 
+      {(!idPhotoUrl || !webcamSnapUrl || !attestationChecked) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[11px] font-medium text-amber-900">
+          <span className="font-bold">Required before starting:</span>
+          <span className={idPhotoUrl ? "text-emerald-700 line-through" : ""}>
+            {idPhotoUrl ? "✓" : "•"} Upload Government Photo ID
+          </span>
+          <span className={webcamSnapUrl ? "text-emerald-700 line-through" : ""}>
+            {webcamSnapUrl ? "✓" : "•"} Capture/Upload Webcam Snapshot
+          </span>
+          <span className={attestationChecked ? "text-emerald-700 line-through" : ""}>
+            {attestationChecked ? "✓" : "•"} Confirm Integrity Pledge
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2">
         <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
           <input
@@ -335,7 +373,19 @@ export const ExamIdentityVerificationCard: React.FC<
         </label>
 
         <Button
-          onClick={() => {
+          onClick={async () => {
+            if (!idPhotoUrl) {
+              toast.error(
+                "Please upload a Government Photo ID before beginning the exam."
+              );
+              return;
+            }
+            if (!webcamSnapUrl) {
+              toast.error(
+                "Please capture or upload a Candidate Webcam Snapshot before beginning the exam."
+              );
+              return;
+            }
             if (!attestationChecked) {
               toast.error(
                 "Please confirm your identity and check the attestation pledge to begin."
@@ -343,16 +393,31 @@ export const ExamIdentityVerificationCard: React.FC<
               return;
             }
             stopCamera();
-            onBeginExam({
-              idPhotoUrl: idPhotoUrl || undefined,
-              webcamSnapUrl: webcamSnapUrl || undefined,
+            await onBeginExam({
+              idPhotoUrl,
+              webcamSnapUrl,
             });
           }}
-          disabled={!attestationChecked || uploadingField !== null}
-          className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-6 h-10 rounded-lg shadow-sm"
+          disabled={
+            !idPhotoUrl ||
+            !webcamSnapUrl ||
+            !attestationChecked ||
+            uploadingField !== null ||
+            Boolean(isStartingExam)
+          }
+          className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-6 h-10 rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <ShieldCheck className="w-4 h-4 mr-2" />
-          Begin Monitored Assessment
+          {isStartingExam ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              Starting...
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-4 h-4 mr-2" />
+              Begin Monitored Assessment
+            </>
+          )}
         </Button>
       </div>
     </div>

@@ -26,6 +26,9 @@ import {
   Sparkles,
   ExternalLink,
   X,
+  Pencil,
+  Trash2,
+  Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,16 +51,22 @@ import {
 import {
   useSkillsList,
   useCreateSkillMutation,
+  useUpdateSkillMutation,
+  useDeleteSkillMutation,
   useStudentSkillsMatrix,
   useRecordCheckoffMutation,
   useInstructorCredentials,
   useRegisterCredentialsMutation,
+  useUpdateCredentialsMutation,
+  useDeleteCredentialsMutation,
   useCohortSkillsSummary,
 } from "../hooks/useSkillsLab";
+import { SkillFormDialog } from "../components/SkillFormDialog";
+import { SkillsLabCheckoffsPanel } from "../components/SkillsLabCheckoffsPanel";
 import { useInstructorCohortsList } from "../hooks/useSeatTime";
 import { useCohortStudents } from "../hooks/useCohortStudents";
 import { usePortalMode } from "@/features/auth/hooks/useAuth";
-import type { Skill } from "../types";
+import type { Skill, UpsertSkillDto } from "../types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -230,36 +239,36 @@ export const CNACompetencyMatrixPage: React.FC = () => {
 
   const recordCheckoffMutation = useRecordCheckoffMutation();
   const createSkillMutation = useCreateSkillMutation();
-  const [isRegisterSkillOpen, setIsRegisterSkillOpen] = useState(false);
-  const [newSkillNumber, setNewSkillNumber] = useState("");
-  const [newSkillName, setNewSkillName] = useState("");
-  const [newSkillCategory, setNewSkillCategory] = useState("Basic Nursing");
-  const [newSkillStepsText, setNewSkillStepsText] = useState("");
+  const updateSkillMutation = useUpdateSkillMutation();
+  const deleteSkillMutation = useDeleteSkillMutation();
 
-  const handleCreateSkill = async () => {
-    const steps = newSkillStepsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!newSkillNumber.trim() || !newSkillName.trim() || !newSkillCategory.trim()) {
-      toast.error("Skill number, name, and category are required.");
-      return;
-    }
-    if (steps.length === 0) {
-      toast.error("Enter at least one evaluation step (one per line).");
-      return;
-    }
+  const [viewMode, setViewMode] = useState<"matrix" | "checkoffs">("matrix");
+  const [skillModalOpen, setSkillModalOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
+  const [deleteSkillTarget, setDeleteSkillTarget] = useState<Skill | null>(null);
+
+  const handleOpenCreateSkill = () => {
+    setEditingSkill(null);
+    setSkillModalOpen(true);
+  };
+
+  const handleOpenEditSkill = (skill: Skill) => {
+    setEditingSkill(skill);
+    setSkillModalOpen(true);
+  };
+
+  const handleSaveSkill = async (
+    dto: UpsertSkillDto,
+    skillId?: string | number,
+  ) => {
     try {
-      await createSkillMutation.mutateAsync({
-        skillNumber: newSkillNumber.trim(),
-        name: newSkillName.trim(),
-        category: newSkillCategory.trim(),
-        steps,
-      });
-      setNewSkillNumber("");
-      setNewSkillName("");
-      setNewSkillStepsText("");
-      setIsRegisterSkillOpen(false);
+      if (skillId !== undefined) {
+        await updateSkillMutation.mutateAsync({ skillId, dto });
+      } else {
+        await createSkillMutation.mutateAsync(dto);
+      }
+      setSkillModalOpen(false);
+      setEditingSkill(null);
     } catch {
       // Error toast handled by mutation
     }
@@ -270,28 +279,71 @@ export const CNACompetencyMatrixPage: React.FC = () => {
     canManageStaffActions ? user?.firebaseId : undefined
   );
   const registerCredentialMutation = useRegisterCredentialsMutation();
+  const updateCredentialMutation = useUpdateCredentialsMutation();
+  const deleteCredentialMutation = useDeleteCredentialsMutation();
   const [isRegisterCredentialOpen, setIsRegisterCredentialOpen] = useState(false);
   const [rnLicenseNumber, setRnLicenseNumber] = useState("");
   const [rnLicenseExpiration, setRnLicenseExpiration] = useState("");
   const [yearsExperience, setYearsExperience] = useState(0);
 
-  const handleRegisterCredential = async () => {
+  const handleOpenCredentialModal = () => {
+    if (instructorCredential) {
+      setRnLicenseNumber(instructorCredential.rnLicenseNumber || "");
+      setRnLicenseExpiration(
+        instructorCredential.rnLicenseExpiration
+          ? String(instructorCredential.rnLicenseExpiration).slice(0, 10)
+          : "",
+      );
+      setYearsExperience(Number(instructorCredential.yearsLongTermCareExp ?? 0));
+    } else {
+      setRnLicenseNumber("");
+      setRnLicenseExpiration("");
+      setYearsExperience(0);
+    }
+    setIsRegisterCredentialOpen(true);
+  };
+
+  const handleSaveCredential = async () => {
     if (!rnLicenseNumber.trim() || !rnLicenseExpiration) {
       toast.error("Please enter your RN license number and expiration date.");
       return;
     }
+    const payload = {
+      rnLicenseNumber: rnLicenseNumber.trim(),
+      rnLicenseExpiration: new Date(rnLicenseExpiration).toISOString(),
+      yearsLongTermCareExp: Number(yearsExperience) || 0,
+    };
     try {
-      await registerCredentialMutation.mutateAsync({
-        rnLicenseNumber: rnLicenseNumber.trim(),
-        rnLicenseExpiration: new Date(rnLicenseExpiration).toISOString(),
-        yearsLongTermCareExp: Number(yearsExperience) || 0,
-      });
+      if (instructorCredential) {
+        await updateCredentialMutation.mutateAsync(payload);
+      } else {
+        await registerCredentialMutation.mutateAsync(payload);
+      }
       await refetchCredential();
       setIsRegisterCredentialOpen(false);
     } catch {
       // Error handled by mutation
     }
   };
+
+  const handleDeleteCredential = async () => {
+    if (!user?.firebaseId) return;
+    try {
+      await deleteCredentialMutation.mutateAsync(user.firebaseId);
+      await refetchCredential();
+      setIsRegisterCredentialOpen(false);
+    } catch {
+      // Error handled by mutation
+    }
+  };
+
+  const studentNameById = useMemo(() => {
+    const map: Record<string, string> = {};
+    studentList.forEach((s: { userId: string; name?: string }) => {
+      if (s.userId) map[s.userId] = s.name || s.userId;
+    });
+    return map;
+  }, [studentList]);
 
   const handleOpenCheckoff = (skill: Skill) => {
     const targetStudentId = selectedStudentUserId || effectiveStudentUserId || (studentList[0]?.userId || "");
@@ -450,21 +502,63 @@ export const CNACompetencyMatrixPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <Button
-              onClick={() => {
-                toast.info("Skills check-off reservation window is open during scheduled lab hours.");
-              }}
-              className="bg-[#FF9147] hover:bg-[#F26B1D] text-white font-semibold text-xs h-9 rounded-xl shadow-xs px-4"
-            >
-              Book check-off
-            </Button>
+            {canManageStaffActions ? (
+              <>
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("matrix")}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                      viewMode === "matrix"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    Competency Matrix
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("checkoffs")}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                      viewMode === "checkoffs"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    Checkoff History
+                  </button>
+                </div>
 
-            {canManageStaffActions && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleOpenCredentialModal}
+                  className="text-xs h-9 rounded-xl border-slate-200 bg-white"
+                >
+                  <ShieldCheck className="w-4 h-4 mr-1.5 text-primary" />
+                  {instructorCredential ? "RN License" : "Register RN License"}
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={handleOpenCreateSkill}
+                  className="bg-primary hover:bg-[#084B78] text-white font-medium text-xs h-9 rounded-xl shadow-xs"
+                >
+                  <Plus className="w-4 h-4 mr-1.5" /> Register Core Skill
+                </Button>
+              </>
+            ) : (
               <Button
-                onClick={() => setIsRegisterSkillOpen(true)}
-                className="bg-primary hover:bg-[#084B78] text-white font-medium text-xs h-9 rounded-xl shadow-xs"
+                onClick={() => {
+                  toast.info(
+                    "Skills check-off reservation window is open during scheduled lab hours.",
+                  );
+                }}
+                className="bg-[#FF9147] hover:bg-[#F26B1D] text-white font-semibold text-xs h-9 rounded-xl shadow-xs px-4"
               >
-                <Plus className="w-4 h-4 mr-1.5" /> Register Core Skill
+                Book check-off
               </Button>
             )}
           </div>
@@ -709,6 +803,15 @@ export const CNACompetencyMatrixPage: React.FC = () => {
           );
         })()}
 
+        {canManageStaffActions && viewMode === "checkoffs" ? (
+          <SkillsLabCheckoffsPanel
+            cohortId={activeCohortId}
+            studentUserId={effectiveStudentUserId}
+            skills={allSkills}
+            studentNameById={studentNameById}
+          />
+        ) : (
+        <>
         {/* Filters & Search Row matching V2 Neutral Filter Pills */}
         <div className="space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -810,14 +913,36 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                       <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                         SKILL-{skill.skillNumber || skill.id}
                       </span>
-                      <span
-                        className={cn(
-                          "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium",
-                          mastery.pillClass
+                      <div className="flex items-center gap-1">
+                        {canManageStaffActions && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditSkill(skill)}
+                              className="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-slate-100 transition-colors"
+                              title="Edit core skill"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteSkillTarget(skill)}
+                              className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              title="Delete core skill"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
-                      >
-                        ● {mastery.label}
-                      </span>
+                        <span
+                          className={cn(
+                            "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium",
+                            mastery.pillClass
+                          )}
+                        >
+                          ● {mastery.label}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Skill Title & Subtitle */}
@@ -827,6 +952,7 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                       </h3>
                       <p className="text-xs text-slate-500 font-medium mt-0.5">
                         {skill.category.replace(/_/g, " ")} · {skill.criticalSteps?.length || 0} critical steps
+                        {skill.taughtInUnit ? ` · ${skill.taughtInUnit}` : ""}
                       </p>
                     </div>
 
@@ -916,6 +1042,8 @@ export const CNACompetencyMatrixPage: React.FC = () => {
             })}
           </div>
         )}
+        </>
+        )}
 
         {/* Official Skills Lab Competency Record Banner (Bottom of Page) */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -955,10 +1083,27 @@ export const CNACompetencyMatrixPage: React.FC = () => {
             </DialogDescription>
 
             <div className="space-y-4 pt-2">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                {previewSkillForDemo?.taughtInUnit && (
+                  <Badge variant="outline" className="text-[10px] bg-white">
+                    {previewSkillForDemo.taughtInUnit}
+                  </Badge>
+                )}
                 <p className="text-xs text-slate-700 leading-relaxed">
                   {previewSkillForDemo?.description || "In-person lab video demonstration and live RN instruction guide."}
                 </p>
+                {previewSkillForDemo?.demoVideoUrl && (
+                  <a
+                    href={previewSkillForDemo.demoVideoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    Watch Skills Lab Demo Video
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -1058,7 +1203,7 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                   <Button
                     size="sm"
                     type="button"
-                    onClick={() => setIsRegisterCredentialOpen(true)}
+                    onClick={handleOpenCredentialModal}
                     className="h-7 text-xs font-medium bg-[#D77510] hover:bg-[#AC5B0B] text-white border-0"
                   >
                     Register RN License
@@ -1225,7 +1370,7 @@ export const CNACompetencyMatrixPage: React.FC = () => {
           </DialogContent>
         </Dialog>
 
-        {/* Register Instructor WABON RN Credential Dialog */}
+        {/* Register / Update / Remove Instructor WABON RN Credential Dialog */}
         <Dialog
           open={isRegisterCredentialOpen}
           onOpenChange={setIsRegisterCredentialOpen}
@@ -1233,7 +1378,9 @@ export const CNACompetencyMatrixPage: React.FC = () => {
           <DialogContent className="max-w-md">
             <DialogTitle className="text-base font-heading font-semibold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-primary" />
-              Register Instructor RN License
+              {instructorCredential
+                ? "Manage Instructor RN License"
+                : "Register Instructor RN License"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500 font-medium">
               Credentials must be on file before recording skills lab evaluations.
@@ -1277,123 +1424,111 @@ export const CNACompetencyMatrixPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsRegisterCredentialOpen(false)}
-                  className="h-8 text-xs font-medium rounded-xl"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={registerCredentialMutation.isPending}
-                  onClick={handleRegisterCredential}
-                  className="h-8 text-xs font-semibold bg-primary hover:bg-[#084B78] text-white border-0 rounded-xl"
-                >
-                  {registerCredentialMutation.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-                  )}
-                  Register &amp; Verify Credentials
-                </Button>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                {instructorCredential ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={deleteCredentialMutation.isPending}
+                    onClick={handleDeleteCredential}
+                    className="h-8 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
+                  </Button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsRegisterCredentialOpen(false)}
+                    className="h-8 text-xs font-medium rounded-xl"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={
+                      registerCredentialMutation.isPending ||
+                      updateCredentialMutation.isPending
+                    }
+                    onClick={handleSaveCredential}
+                    className="h-8 text-xs font-semibold bg-primary hover:bg-[#084B78] text-white border-0 rounded-xl"
+                  >
+                    {registerCredentialMutation.isPending ||
+                    updateCredentialMutation.isPending ? (
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    {instructorCredential
+                      ? "Update Credentials"
+                      : "Register & Verify Credentials"}
+                  </Button>
+                </div>
               </div>
             </div>
           </DialogContent>
         </Dialog>
 
-        {/* Register Core Skill Modal (Instructors) */}
+        {/* Create / Edit Core Skill Modal (Instructors) */}
+        <SkillFormDialog
+          open={skillModalOpen}
+          skill={editingSkill}
+          isSubmitting={
+            createSkillMutation.isPending || updateSkillMutation.isPending
+          }
+          onClose={() => {
+            setSkillModalOpen(false);
+            setEditingSkill(null);
+          }}
+          onSubmit={handleSaveSkill}
+        />
+
+        {/* Delete Core Skill Confirmation Dialog */}
         <Dialog
-          open={isRegisterSkillOpen}
-          onOpenChange={(open) => !open && setIsRegisterSkillOpen(false)}
+          open={Boolean(deleteSkillTarget)}
+          onOpenChange={(open) => !open && setDeleteSkillTarget(null)}
         >
-          <DialogContent className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 max-w-md space-y-4">
-            <div className="space-y-1">
-              <DialogTitle className="text-base font-heading font-semibold text-slate-900 flex items-center gap-2">
-                <Stethoscope className="w-5 h-5 text-primary" />
-                Register Core Competency Skill
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500 font-medium">
-                Add a state-aligned CNA lab skill and its critical evaluation steps.
-              </DialogDescription>
-            </div>
-
-            <div className="space-y-3 pt-1">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700">
-                    Skill Number *
-                  </label>
-                  <Input
-                    value={newSkillNumber}
-                    onChange={(e) => setNewSkillNumber(e.target.value)}
-                    placeholder="e.g. SK-23"
-                    className="h-9 text-xs rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700">
-                    Category *
-                  </label>
-                  <Input
-                    value={newSkillCategory}
-                    onChange={(e) => setNewSkillCategory(e.target.value)}
-                    placeholder="e.g. Infection Control"
-                    className="h-9 text-xs rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700">
-                  Skill Title *
-                </label>
-                <Input
-                  value={newSkillName}
-                  onChange={(e) => setNewSkillName(e.target.value)}
-                  placeholder="e.g. Donning and Removing PPE Gown and Gloves"
-                  className="h-9 text-xs rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700">
-                  Critical Steps * (one step per line)
-                </label>
-                <Textarea
-                  rows={5}
-                  value={newSkillStepsText}
-                  onChange={(e) => setNewSkillStepsText(e.target.value)}
-                  placeholder={"Perform hand hygiene before putting on PPE\nPut on gown and tie both neck and waist ties\nPut on gloves extending over gown cuffs"}
-                  className="text-xs resize-none rounded-xl"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsRegisterSkillOpen(false)}
-                  className="h-8 text-xs font-medium rounded-xl"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={createSkillMutation.isPending}
-                  onClick={handleCreateSkill}
-                  className="h-8 text-xs font-semibold bg-primary hover:bg-[#084B78] text-white border-0 rounded-xl"
-                >
-                  {createSkillMutation.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5 mr-1.5" />
-                  )}
-                  Register Skill
-                </Button>
-              </div>
+          <DialogContent className="max-w-md rounded-2xl">
+            <DialogTitle className="text-base font-heading font-semibold text-slate-900 flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-600" />
+              Delete Core Skill?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Are you sure you want to delete{" "}
+              <strong className="text-slate-800">
+                SKILL-{deleteSkillTarget?.skillNumber}: {deleteSkillTarget?.title}
+              </strong>
+              ? This action cannot be undone.
+            </DialogDescription>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteSkillTarget(null)}
+                className="h-8 text-xs rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={deleteSkillMutation.isPending}
+                onClick={async () => {
+                  if (!deleteSkillTarget) return;
+                  await deleteSkillMutation.mutateAsync(deleteSkillTarget.id);
+                  setDeleteSkillTarget(null);
+                }}
+                className="h-8 text-xs rounded-xl"
+              >
+                {deleteSkillMutation.isPending ? "Deleting..." : "Delete Skill"}
+              </Button>
             </div>
           </DialogContent>
         </Dialog>

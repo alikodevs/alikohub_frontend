@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import { extractListItems } from "@/lib/pagination";
 import type {
   Rubric,
   CreateRubricDto,
@@ -7,30 +8,41 @@ import type {
   RubricType,
 } from "../types";
 
-const normalizeRubric = (r: any): Rubric => ({
-  ...r,
-  id: String(r.id || r._id || ""),
-  name: r.name || r.title || "Standardized Rubric",
-  description: r.description || "",
-  type: r.type || "DISCUSSION",
-  isActive: r.isActive !== false,
-  criteria: (r.criteria || []).map((c: any, idx: number) => ({
-    ...c,
-    id: c.id ? String(c.id) : `crit-${idx + 1}`,
-    title: c.title || c.name || `Criterion ${idx + 1}`,
-    description: c.description || "",
-    maxPoints: Number(c.maxPoints || c.points || 0),
-    order: c.order || idx + 1,
-    levels: (c.levels || []).map((l: any, lIdx: number) => ({
-      ...l,
-      id: l.id ? String(l.id) : `lvl-${idx + 1}-${lIdx + 1}`,
-      name: l.name || "Level",
-      description: l.description || "",
-      points: Number(l.points || 0),
-      order: l.order || lIdx + 1,
-    })),
-  })),
-});
+const normalizeRubric = (raw: unknown): Rubric => {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const rawCriteria = Array.isArray(r.criteria) ? r.criteria : [];
+  return {
+    ...(r as unknown as Rubric),
+    id: String(r.id || r._id || ""),
+    name: String(r.name || r.title || "Standardized Rubric"),
+    description: String(r.description || ""),
+    type: (String(r.type || "DISCUSSION") as RubricType),
+    isActive: r.isActive !== false,
+    criteria: rawCriteria.map((rawC, idx) => {
+      const c = (rawC && typeof rawC === "object" ? rawC : {}) as Record<string, unknown>;
+      const rawLevels = Array.isArray(c.levels) ? c.levels : [];
+      return {
+        ...(c as unknown as Rubric["criteria"][number]),
+        id: c.id ? String(c.id) : `crit-${idx + 1}`,
+        title: String(c.title || c.name || `Criterion ${idx + 1}`),
+        description: String(c.description || ""),
+        maxPoints: Number(c.maxPoints || c.points || 0),
+        order: Number(c.order || idx + 1),
+        levels: rawLevels.map((rawL, lIdx) => {
+          const l = (rawL && typeof rawL === "object" ? rawL : {}) as Record<string, unknown>;
+          return {
+            ...(l as unknown as Rubric["criteria"][number]["levels"][number]),
+            id: l.id ? String(l.id) : `lvl-${idx + 1}-${lIdx + 1}`,
+            name: String(l.name || "Level"),
+            description: String(l.description || ""),
+            points: Number(l.points || 0),
+            order: Number(l.order || lIdx + 1),
+          };
+        }),
+      };
+    }),
+  };
+};
 
 export const rubricService = {
   /**
@@ -90,8 +102,11 @@ export const rubricService = {
     search?: string;
     page?: number;
     limit?: number;
+    pageSize?: number;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
   }): Promise<Rubric[]> => {
-    const queryParams: any = {};
+    const queryParams: Record<string, unknown> = {};
     if (params?.type && ["DISCUSSION", "ASSIGNMENT"].includes(params.type.toUpperCase())) {
       queryParams.type = params.type.toUpperCase();
     }
@@ -104,21 +119,20 @@ export const rubricService = {
     if (params?.page) {
       queryParams.page = params.page;
     }
-    if (params?.limit) {
-      queryParams.limit = params.limit;
+    if (params?.limit || params?.pageSize) {
+      queryParams.limit = params.limit ?? params.pageSize;
+    }
+    if (params?.sortBy) {
+      queryParams.sortBy = params.sortBy;
+    }
+    if (params?.sortOrder) {
+      queryParams.sortOrder = params.sortOrder;
     }
 
-    const response = await api.get<any>("/rubrics", {
+    const response = await api.get("/rubrics", {
       params: queryParams,
     });
-    const data = response.data;
-    const rawList = Array.isArray(data)
-      ? data
-      : data && Array.isArray((data as any).rubrics)
-      ? (data as any).rubrics
-      : data && Array.isArray((data as any).items)
-      ? (data as any).items
-      : [];
+    const rawList = extractListItems(response.data, "rubrics");
     return rawList.map(normalizeRubric);
   },
 
@@ -129,6 +143,27 @@ export const rubricService = {
   getRubricById: async (id: string): Promise<Rubric> => {
     const response = await api.get<Rubric>(`/rubrics/${id}`);
     return normalizeRubric(response.data);
+  },
+
+  /**
+   * Update an existing rubric
+   * Backend: PATCH /rubrics/:id
+   */
+  updateRubric: async (
+    id: string,
+    dto: Partial<CreateRubricDto>,
+  ): Promise<Rubric> => {
+    const response = await api.patch<Rubric>(`/rubrics/${id}`, dto);
+    return normalizeRubric(response.data);
+  },
+
+  /**
+   * Delete a rubric
+   * Backend: DELETE /rubrics/:id
+   */
+  deleteRubric: async (id: string) => {
+    const response = await api.delete(`/rubrics/${id}`);
+    return response.data;
   },
 
   /**
@@ -159,7 +194,7 @@ export const rubricService = {
       feedback: r.feedback || "",
     })) : undefined);
 
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       rubricId: String(dto.rubricId),
     };
 

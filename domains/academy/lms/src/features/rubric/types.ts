@@ -209,11 +209,28 @@ export interface GradeDiscussionPostDto {
 export interface Skill {
   id: string | number;
   skillNumber: string;
+  name?: string;
   title: string;
   category: "INFECTION_CONTROL" | "VITAL_SIGNS" | "PERSONAL_CARE" | "MOBILITY" | "SAFETY" | string;
   description: string;
   criticalSteps: string[];
+  steps?: string[];
   passingScore: number;
+  taughtInUnit?: string | null;
+  demoVideoUrl?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpsertSkillDto {
+  skillNumber?: string;
+  name?: string;
+  title?: string;
+  category?: string;
+  steps?: string[];
+  criticalSteps?: string[];
+  taughtInUnit?: string | null;
+  demoVideoUrl?: string | null;
 }
 
 export interface SkillCheckoff {
@@ -233,6 +250,21 @@ export interface SkillCheckoff {
   evaluatorName?: string;
   evaluatorUserId?: string;
   evaluatedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  skill?: {
+    id?: number;
+    skillNumber?: string;
+    name?: string;
+    title?: string;
+    category?: string;
+  };
+  student?: {
+    firebaseId?: string;
+    firstname?: string;
+    lastname?: string;
+    email?: string;
+  };
 }
 
 export interface SkillsLabMatrixItem {

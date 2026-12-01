@@ -111,7 +111,7 @@ const TransactionsPage = () => {
 
   // Filter out free enrollments (amount === 0)
   const paidTransactions = useMemo(() => {
-    if (!transactions) return [];
+    if (!Array.isArray(transactions)) return [];
     return transactions.filter((t: any) => Number(t.amount) > 0);
   }, [transactions]);
 

@@ -146,7 +146,7 @@ const Subscriptions = () => {
                         Loading transactions...
                       </td>
                     </tr>
-                  ) : transactions && transactions.length > 0 ? (
+                  ) : Array.isArray(transactions) && transactions.length > 0 ? (
                     transactions.map((tx: any) => (
                       <tr
                         key={tx.id}

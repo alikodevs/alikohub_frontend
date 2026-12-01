@@ -14,12 +14,20 @@ import {
   Sparkles,
   Loader2,
   ShieldAlert,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { useRubricsList, useCloneRubricMutation } from "../hooks/useRubrics";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  useRubricsList,
+  useCloneRubricMutation,
+  useUpdateRubricMutation,
+  useDeleteRubricMutation,
+} from "../hooks/useRubrics";
 import { usePortalMode } from "@/features/auth/hooks/useAuth";
 import { RubricCriteriaTable } from "../components/RubricCriteriaTable";
 import { RubricBuilderModal } from "../components/RubricBuilderModal";
@@ -37,12 +45,37 @@ export const RubricsManagementPage: React.FC = () => {
     useState<Rubric | null>(null);
   const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
   const [cloningRubricId, setCloningRubricId] = useState<string | null>(null);
+  const [editingRubric, setEditingRubric] = useState<Rubric | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const { data: rubrics, isLoading, refetch } = useRubricsList(
     activeTab === "ALL" ? undefined : { type: activeTab }
   );
 
   const cloneMutation = useCloneRubricMutation();
+  const updateRubricMutation = useUpdateRubricMutation();
+  const deleteRubricMutation = useDeleteRubricMutation();
+
+  const handleOpenEdit = (rubric: Rubric) => {
+    setEditingRubric(rubric);
+    setEditName(rubric.name || "");
+    setEditDesc(rubric.description || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRubric || !editName.trim()) return;
+    await updateRubricMutation.mutateAsync({
+      id: editingRubric.id,
+      dto: {
+        name: editName.trim(),
+        description: editDesc.trim(),
+      },
+    });
+    setEditingRubric(null);
+  };
 
   const handleClone = async (rubric: Rubric) => {
     const newName = `${rubric.name} (Clone - Term ${new Date().getFullYear()})`;
@@ -239,21 +272,59 @@ export const RubricsManagementPage: React.FC = () => {
                     </Button>
 
                     {canManageRubrics && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleClone(rubric)}
-                        disabled={isCloningThis}
-                        className="text-xs font-semibold text-slate-600 hover:bg-slate-50 h-8 px-3 rounded-lg border-slate-200 flex items-center gap-1.5"
-                      >
-                        {isCloningThis ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEdit(rubric)}
+                          className="text-xs font-semibold text-slate-600 hover:bg-slate-50 h-8 px-2.5 rounded-lg border-slate-200"
+                          title="Edit rubric"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleClone(rubric)}
+                          disabled={isCloningThis}
+                          className="text-xs font-semibold text-slate-600 hover:bg-slate-50 h-8 px-3 rounded-lg border-slate-200 flex items-center gap-1.5"
+                        >
+                          {isCloningThis ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          Clone
+                        </Button>
+                        {confirmDeleteId === rubric.id ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            disabled={deleteRubricMutation.isPending}
+                            onClick={async () => {
+                              await deleteRubricMutation.mutateAsync(rubric.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="h-8 px-2 text-xs rounded-lg"
+                          >
+                            Confirm
+                          </Button>
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmDeleteId(rubric.id)}
+                            className="h-8 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                            title="Delete rubric"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
                         )}
-                        Clone
-                      </Button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -275,6 +346,60 @@ export const RubricsManagementPage: React.FC = () => {
                 <RubricCriteriaTable rubric={selectedRubricForPreview} />
               )}
             </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Rubric Dialog */}
+        <Dialog
+          open={Boolean(editingRubric)}
+          onOpenChange={(open) => !open && setEditingRubric(null)}
+        >
+          <DialogContent className="sm:max-w-md rounded-2xl">
+            <DialogTitle className="text-base font-heading font-semibold text-slate-900">
+              Edit Rubric Details
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Update rubric title or description.
+            </DialogDescription>
+            <form onSubmit={handleSaveEdit} className="space-y-3 pt-2">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">Name</label>
+                <Input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="h-9 text-xs rounded-xl"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">Description</label>
+                <Textarea
+                  rows={3}
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  className="text-xs rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditingRubric(null)}
+                  className="h-8 text-xs rounded-xl"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={updateRubricMutation.isPending}
+                  className="h-8 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 rounded-xl"
+                >
+                  {updateRubricMutation.isPending ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </form>
           </DialogContent>
         </Dialog>
 

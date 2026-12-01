@@ -24,6 +24,11 @@ import {
   isHealthCourse,
 } from "@/hooks/useAcademy";
 import { useOrientationStatus } from "@/features/orientation/hooks/useOrientation";
+import {
+  countCompletedOrientationItems,
+  extractOrientationChecklistMap,
+  getTotalOrientationItemsCount,
+} from "@/features/orientation/utils";
 import { useUser } from "@/features/auth/hooks/useAuth";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -69,13 +74,19 @@ export const StudentProgress = () => {
   const isOrientationComplete = Boolean(
     orientationStatus?.orientationCompleted,
   );
+  const orientationCompletedCount =
+    countCompletedOrientationItems(orientationStatus);
+  const orientationTotalCount =
+    getTotalOrientationItemsCount(orientationStatus);
+  const orientationChecklistMap =
+    extractOrientationChecklistMap(orientationStatus);
 
   // Courses with COMPLETED transactions count as enrolled even while status catches up
   const completedTxCourseIds = new Set(
-    myTransactions
-      ?.filter((tx: any) => tx.status === "COMPLETED")
+    (Array.isArray(myTransactions) ? myTransactions : [])
+      .filter((tx: any) => tx.status === "COMPLETED")
       .map((tx: any) => (tx.metadata as any)?.courseId)
-      .filter(Boolean) || [],
+      .filter(Boolean),
   );
 
   const activeEnrollments =
@@ -354,7 +365,9 @@ export const StudentProgress = () => {
                       Mandatory student orientation required
                     </h4>
                     <p className="text-xs text-[#5A6B8C] mt-0.5 leading-relaxed">
-                      Complete orientation, LMS tutorial and netiquette pledge to unlock your lessons.
+                      {orientationCompletedCount > 0
+                        ? `${orientationCompletedCount}${orientationTotalCount > 0 ? ` of ${orientationTotalCount}` : ""} orientation items verified${!orientationChecklistMap["O-1"] && orientationTotalCount > 0 && orientationCompletedCount >= orientationTotalCount - 1 ? " — awaiting instructor O-1 sign-off to unlock Unit 1+ lessons." : ". Complete remaining items to unlock Unit 1+ lessons."}`
+                        : "Complete orientation to unlock your lessons."}
                     </p>
                   </div>
                 </div>

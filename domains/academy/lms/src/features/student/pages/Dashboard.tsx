@@ -217,10 +217,10 @@ export const StudentDashboard: React.FC = () => {
   const isLoading = isEnrollmentsLoading || isAnalyticsLoading || isDashboardLoading;
 
   const completedTxCourseIds = new Set(
-    myTransactions
-      ?.filter((tx: any) => tx.status === "COMPLETED")
+    (Array.isArray(myTransactions) ? myTransactions : [])
+      .filter((tx: any) => tx.status === "COMPLETED")
       .map((tx: any) => (tx.metadata as any)?.courseId)
-      .filter(Boolean) || []
+      .filter(Boolean)
   );
 
   const activeEnrollments = useMemo(() => {

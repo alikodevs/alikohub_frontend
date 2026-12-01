@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Loader2,
   ShieldCheck,
+  Pencil,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,11 +31,14 @@ import {
   useHealthAdminApprovals,
   useCreateApproval,
   useUpdateApproval,
+  useDeleteApproval,
   useProgramDocuments,
   useCreateProgramDocument,
+  useUpdateProgramDocument,
   useDeleteProgramDocument,
   useLockCourse,
 } from "@/features/health-portal/hooks/useHealthPortal";
+import { AdminRefundsCard } from "@/features/admin/components/AdminRefundsCard";
 import { useAdminCourses } from "@/hooks/useAcademy";
 
 export const AdminProgramsApprovalsTab: React.FC = () => {
@@ -44,9 +48,14 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
 
   const createApproval = useCreateApproval();
   const updateApproval = useUpdateApproval();
+  const deleteApproval = useDeleteApproval();
   const createDoc = useCreateProgramDocument();
+  const updateDoc = useUpdateProgramDocument();
   const deleteDoc = useDeleteProgramDocument();
   const lockCourse = useLockCourse();
+
+  const [confirmDeleteApprovalId, setConfirmDeleteApprovalId] = useState<number | null>(null);
+  const [editingDocId, setEditingDocId] = useState<number | null>(null);
 
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [approvalForm, setApprovalForm] = useState({
@@ -65,9 +74,35 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
     sharedWithReviewer: true,
   });
 
-  const allCourses: any[] = Array.isArray(coursesData)
-    ? coursesData
-    : (coursesData as any)?.courses || (coursesData as any)?.items || [];
+  interface ApprovalItem {
+    id: number;
+    agency: string;
+    title: string;
+    statuteRef?: string;
+    status: string;
+    nextStep?: string;
+  }
+  interface ProgramDocItem {
+    id: number;
+    title: string;
+    category?: string;
+    fileUrl: string;
+    sharedWithReviewer?: boolean;
+  }
+  interface HealthCourseItem {
+    id: string | number;
+    title: string;
+    domain?: string;
+    version?: string;
+    status?: string;
+    isLocked?: boolean;
+  }
+
+  const allCourses: HealthCourseItem[] = Array.isArray(coursesData)
+    ? (coursesData as unknown as HealthCourseItem[])
+    : ((coursesData as { courses?: HealthCourseItem[]; items?: HealthCourseItem[] } | undefined)?.courses ||
+        (coursesData as { courses?: HealthCourseItem[]; items?: HealthCourseItem[] } | undefined)?.items ||
+        []);
   const healthCourses = allCourses.filter(
     (c) => (c.domain || "").toUpperCase() === "HEALTH",
   );
@@ -89,18 +124,52 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
     });
   };
 
+  const resetDocForm = () => {
+    setEditingDocId(null);
+    setDocForm({
+      title: "",
+      category: "APPLICATION_PACKAGE",
+      fileUrl: "",
+      sharedWithReviewer: true,
+    });
+  };
+
+  const handleOpenEditDoc = (doc: {
+    id: number;
+    title: string;
+    category?: string;
+    fileUrl: string;
+    sharedWithReviewer?: boolean;
+  }) => {
+    setEditingDocId(doc.id);
+    setDocForm({
+      title: doc.title || "",
+      category: doc.category || "APPLICATION_PACKAGE",
+      fileUrl: doc.fileUrl || "",
+      sharedWithReviewer: doc.sharedWithReviewer !== false,
+    });
+    setShowDocModal(true);
+  };
+
   const handleCreateDoc = (e: React.FormEvent) => {
     e.preventDefault();
     if (!docForm.title.trim() || !docForm.fileUrl.trim()) return;
+    if (editingDocId !== null) {
+      updateDoc.mutate(
+        { id: editingDocId, payload: docForm },
+        {
+          onSuccess: () => {
+            setShowDocModal(false);
+            resetDocForm();
+          },
+        },
+      );
+      return;
+    }
     createDoc.mutate(docForm, {
       onSuccess: () => {
         setShowDocModal(false);
-        setDocForm({
-          title: "",
-          category: "APPLICATION_PACKAGE",
-          fileUrl: "",
-          sharedWithReviewer: true,
-        });
+        resetDocForm();
       },
     });
   };
@@ -125,7 +194,10 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
           </Button>
           <Button
             size="sm"
-            onClick={() => setShowDocModal(true)}
+            onClick={() => {
+              resetDocForm();
+              setShowDocModal(true);
+            }}
             className="rounded-xl text-xs"
           >
             <Plus className="w-3.5 h-3.5 mr-1" /> Add Program Document
@@ -161,7 +233,7 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {approvals.map((a: any) => (
+                    {(approvals as ApprovalItem[]).map((a) => (
                       <tr key={a.id}>
                         <td className="py-2.5 pr-3 font-semibold text-slate-900">{a.agency}</td>
                         <td className="py-2.5 px-2">
@@ -186,30 +258,57 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
                         </td>
                         <td className="py-2.5 px-2 text-slate-600">{a.nextStep || "—"}</td>
                         <td className="py-2.5 pl-2 text-right">
-                          <Select
-                            value={a.status}
-                            onValueChange={(val) =>
-                              updateApproval.mutate({
-                                id: a.id,
-                                payload: {
-                                  status: val,
-                                  ...(val === "APPROVED"
-                                    ? { approvedAt: new Date().toISOString() }
-                                    : {}),
-                                },
-                              })
-                            }
-                          >
-                            <SelectTrigger className="h-7 w-28 text-[11px] ml-auto">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PLANNED">PLANNED</SelectItem>
-                              <SelectItem value="SUBMITTED">SUBMITTED</SelectItem>
-                              <SelectItem value="IN_REVIEW">IN_REVIEW</SelectItem>
-                              <SelectItem value="APPROVED">APPROVED</SelectItem>
-                            </SelectContent>
-                          </Select>
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            <Select
+                              value={a.status}
+                              onValueChange={(val) =>
+                                updateApproval.mutate({
+                                  id: a.id,
+                                  payload: {
+                                    status: val,
+                                    ...(val === "APPROVED"
+                                      ? { approvedAt: new Date().toISOString() }
+                                      : {}),
+                                  },
+                                })
+                              }
+                            >
+                              <SelectTrigger className="h-7 w-28 text-[11px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="PLANNED">PLANNED</SelectItem>
+                                <SelectItem value="SUBMITTED">SUBMITTED</SelectItem>
+                                <SelectItem value="IN_REVIEW">IN_REVIEW</SelectItem>
+                                <SelectItem value="APPROVED">APPROVED</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            {confirmDeleteApprovalId === a.id ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={deleteApproval.isPending}
+                                onClick={() =>
+                                  deleteApproval.mutate(a.id, {
+                                    onSuccess: () => setConfirmDeleteApprovalId(null),
+                                  })
+                                }
+                                className="h-7 px-2 text-[11px]"
+                              >
+                                Confirm
+                              </Button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteApprovalId(a.id)}
+                                className="p-1 text-slate-400 hover:text-red-600 transition-colors"
+                                title="Delete approval record"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -231,7 +330,7 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
             {healthCourses.length === 0 ? (
               <p className="text-xs text-slate-500">No HEALTH courses found.</p>
             ) : (
-              healthCourses.map((c: any) => (
+              healthCourses.map((c) => (
                 <div
                   key={c.id}
                   className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
@@ -298,7 +397,7 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {documents.map((doc: any) => (
+              {(documents as ProgramDocItem[]).map((doc) => (
                 <div
                   key={doc.id}
                   className="p-3 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-3"
@@ -321,14 +420,24 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
                     >
                       View <ExternalLink className="w-3 h-3" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() => deleteDoc.mutate(doc.id)}
-                      className="text-slate-400 hover:text-red-600 transition-colors"
-                      title="Delete document"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditDoc(doc)}
+                        className="text-slate-400 hover:text-primary transition-colors"
+                        title="Edit document"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteDoc.mutate(doc.id)}
+                        className="text-slate-400 hover:text-red-600 transition-colors"
+                        title="Delete document"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -336,6 +445,9 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Workforce Board Refund Agreements & Requests */}
+      <AdminRefundsCard />
 
       {/* Add Approval Modal */}
       <Dialog open={showApprovalModal} onOpenChange={setShowApprovalModal}>
@@ -385,11 +497,19 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Add Document Modal */}
-      <Dialog open={showDocModal} onOpenChange={setShowDocModal}>
+      {/* Add / Edit Document Modal */}
+      <Dialog
+        open={showDocModal}
+        onOpenChange={(nextOpen) => {
+          setShowDocModal(nextOpen);
+          if (!nextOpen) resetDocForm();
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Program Document</DialogTitle>
+            <DialogTitle>
+              {editingDocId !== null ? "Edit Program Document" : "Add Program Document"}
+            </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreateDoc} className="space-y-3 pt-2">
             <div>
@@ -418,8 +538,16 @@ export const AdminProgramsApprovalsTab: React.FC = () => {
                 required
               />
             </div>
-            <Button type="submit" disabled={createDoc.isPending} className="w-full">
-              {createDoc.isPending ? "Uploading..." : "Add Document"}
+            <Button
+              type="submit"
+              disabled={createDoc.isPending || updateDoc.isPending}
+              className="w-full"
+            >
+              {createDoc.isPending || updateDoc.isPending
+                ? "Saving..."
+                : editingDocId !== null
+                  ? "Update Document"
+                  : "Add Document"}
             </Button>
           </form>
         </DialogContent>

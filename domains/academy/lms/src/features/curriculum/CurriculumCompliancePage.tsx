@@ -15,6 +15,8 @@ import {
   Link2,
   X,
   FileSpreadsheet,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +38,8 @@ import {
   useCourseCrosswalk,
   useCourseTextbooks,
   useAddTextbookMutation,
+  useUpdateTextbookMutation,
+  useDeleteTextbookMutation,
   useAssignReadingMutation,
 } from "@/features/rubric/hooks/useCurriculumCrosswalk";
 import { useInstructorCohortsList } from "@/features/rubric/hooks/useSeatTime";
@@ -91,8 +95,9 @@ export const CurriculumCompliancePage: React.FC = () => {
   const [selectedModuleFilter, setSelectedModuleFilter] = useState<string>("ALL");
   const [selectedTrack, setSelectedTrack] = useState<string>("ALL");
 
-  // Add Textbook Dialog state
+  // Add / Edit Textbook Dialog state
   const [isAddTextbookOpen, setIsAddTextbookOpen] = useState(false);
+  const [editingTextbookId, setEditingTextbookId] = useState<number | null>(null);
   const [bookTitle, setBookTitle] = useState("");
   const [bookAuthor, setBookAuthor] = useState("");
   const [bookEdition, setBookEdition] = useState("");
@@ -100,6 +105,8 @@ export const CurriculumCompliancePage: React.FC = () => {
   const [bookPublisher, setBookPublisher] = useState("");
 
   const addTextbookMutation = useAddTextbookMutation();
+  const updateTextbookMutation = useUpdateTextbookMutation();
+  const deleteTextbookMutation = useDeleteTextbookMutation();
 
   // Link Reading Dialog state (for instructors)
   const [isLinkReadingOpen, setIsLinkReadingOpen] = useState(false);
@@ -145,6 +152,27 @@ export const CurriculumCompliancePage: React.FC = () => {
     }
   };
 
+  const handleOpenAddTextbook = () => {
+    setEditingTextbookId(null);
+    setBookTitle("");
+    setBookAuthor("");
+    setBookEdition("");
+    setBookIsbn("");
+    setBookPublisher("");
+    setIsAddTextbookOpen(true);
+  };
+
+  const handleOpenEditTextbook = (book: CourseTextbook) => {
+    setEditingTextbookId(book.id);
+    setBookTitle(book.title || "");
+    setBookAuthor(book.author || "");
+    setBookEdition(book.edition || "");
+    setBookIsbn(book.isbn || "");
+    setBookPublisher(book.publisher || "");
+    setActivePreviewTextbook(null);
+    setIsAddTextbookOpen(true);
+  };
+
   const handleAddTextbook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookTitle.trim() || !bookAuthor.trim()) {
@@ -153,15 +181,30 @@ export const CurriculumCompliancePage: React.FC = () => {
     }
 
     try {
-      await addTextbookMutation.mutateAsync({
-        courseId: Number(courseId),
-        title: bookTitle.trim(),
-        author: bookAuthor.trim(),
-        edition: bookEdition.trim() || undefined,
-        isbn: bookIsbn.trim() || undefined,
-        publisher: bookPublisher.trim() || undefined,
-      });
+      if (editingTextbookId !== null) {
+        await updateTextbookMutation.mutateAsync({
+          id: editingTextbookId,
+          courseId: Number(courseId),
+          dto: {
+            title: bookTitle.trim(),
+            author: bookAuthor.trim(),
+            edition: bookEdition.trim() || null,
+            isbn: bookIsbn.trim() || null,
+            publisher: bookPublisher.trim() || null,
+          },
+        });
+      } else {
+        await addTextbookMutation.mutateAsync({
+          courseId: Number(courseId),
+          title: bookTitle.trim(),
+          author: bookAuthor.trim(),
+          edition: bookEdition.trim() || undefined,
+          isbn: bookIsbn.trim() || undefined,
+          publisher: bookPublisher.trim() || undefined,
+        });
+      }
       setIsAddTextbookOpen(false);
+      setEditingTextbookId(null);
       setBookTitle("");
       setBookAuthor("");
       setBookEdition("");
@@ -396,7 +439,7 @@ export const CurriculumCompliancePage: React.FC = () => {
 
             {canManageStaffActions && (
               <Button
-                onClick={() => setIsAddTextbookOpen(true)}
+                onClick={handleOpenAddTextbook}
                 className="bg-primary hover:bg-[#084B78] text-white font-medium text-xs h-9 rounded-xl shadow-xs"
               >
                 <Plus className="w-4 h-4 mr-1.5" /> Register Textbook
@@ -759,7 +802,36 @@ export const CurriculumCompliancePage: React.FC = () => {
                   <span>Approved curriculum reading for Washington State NA-C Certification</span>
                 </div>
 
-                <div className="flex justify-end pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  {canManageStaffActions ? (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEditTextbook(activePreviewTextbook)}
+                        className="h-8 text-xs font-medium rounded-xl"
+                      >
+                        <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={deleteTextbookMutation.isPending}
+                        onClick={async () => {
+                          await deleteTextbookMutation.mutateAsync(activePreviewTextbook.id);
+                          setActivePreviewTextbook(null);
+                        }}
+                        className="h-8 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                      </Button>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+
                   <Button
                     variant="outline"
                     size="sm"
@@ -861,12 +933,18 @@ export const CurriculumCompliancePage: React.FC = () => {
           </DialogContent>
         </Dialog>
 
-        {/* Register Textbook Dialog (Instructors) */}
-        <Dialog open={isAddTextbookOpen} onOpenChange={setIsAddTextbookOpen}>
+        {/* Register / Edit Textbook Dialog (Instructors) */}
+        <Dialog
+          open={isAddTextbookOpen}
+          onOpenChange={(open) => {
+            setIsAddTextbookOpen(open);
+            if (!open) setEditingTextbookId(null);
+          }}
+        >
           <DialogContent className="max-w-md">
             <DialogTitle className="text-base font-heading font-semibold text-slate-900 flex items-center gap-2">
               <BookMarked className="w-5 h-5 text-primary" />
-              Register Course Textbook
+              {editingTextbookId !== null ? "Edit Course Textbook" : "Register Course Textbook"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500 font-medium">
               Link an approved textbook to this course for syllabus crosswalk and reading assignments.
@@ -949,15 +1027,15 @@ export const CurriculumCompliancePage: React.FC = () => {
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={addTextbookMutation.isPending}
+                  disabled={addTextbookMutation.isPending || updateTextbookMutation.isPending}
                   className="h-9 text-xs font-semibold bg-primary text-white hover:bg-[#084B78] rounded-xl"
                 >
-                  {addTextbookMutation.isPending ? (
+                  {addTextbookMutation.isPending || updateTextbookMutation.isPending ? (
                     <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                   ) : (
                     <Plus className="w-4 h-4 mr-1.5" />
                   )}
-                  Save Textbook
+                  {editingTextbookId !== null ? "Update Textbook" : "Save Textbook"}
                 </Button>
               </div>
             </form>

@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WABON WAC 246-841A-440 Compliance Status Report — AlikoHub LMS</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --subtle: #64748b;
+        --border: #e2e8f0;
+        --brand: #0a65a0;
+        --brand-soft: #eaf3f9;
+        --navy: #081831;
+        --green-bg: #ecfdf5;
+        --green-fg: #047857;
+        --green-bd: #a7f3d0;
+        --amber-bg: #fffbeb;
+        --amber-fg: #b45309;
+        --amber-bd: #fde68a;
+        --red-bg: #fef2f2;
+        --red-fg: #b91c1c;
+        --red-bd: #fecaca;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+        padding: 36px 20px 72px;
+      }
+
+      .container {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+
+      .hero {
+        background: linear-gradient(135deg, var(--navy) 0%, #102a4e 65%, var(--brand) 100%);
+        color: #ffffff;
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 24px;
+        box-shadow: 0 10px 30px rgba(8, 24, 49, 0.12);
+      }
+
+      .hero-eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #93c5fd;
+        margin-bottom: 8px;
+      }
+
+      .hero h1 {
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-bottom: 10px;
+      }
+
+      .hero p {
+        font-size: 14px;
+        color: #e2e8f0;
+        max-width: 780px;
+      }
+
+      .verdict-banner {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        background: var(--amber-bg);
+        border: 1px solid var(--amber-bd);
+        color: #78350f;
+        border-radius: 14px;
+        padding: 18px 20px;
+        margin-bottom: 24px;
+      }
+
+      .verdict-badge {
+        flex-shrink: 0;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+        color: #92400e;
+        padding: 4px 10px;
+        border-radius: 999px;
+        margin-top: 2px;
+      }
+
+      .verdict-banner h2 {
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+
+      .verdict-banner p {
+        font-size: 13.5px;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 28px;
+      }
+
+      .stat-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+      }
+
+      .stat-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--subtle);
+        margin-bottom: 6px;
+      }
+
+      .stat-value {
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--text);
+        line-height: 1.1;
+      }
+
+      .stat-sub {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      .section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 24px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+      }
+
+      .section-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section-header h2 {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--navy);
+      }
+
+      .section-header span {
+        font-size: 12px;
+        color: var(--subtle);
+        font-weight: 500;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 12px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      th {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--subtle);
+        background: #f8fafc;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .badge-met {
+        background: var(--green-bg);
+        color: var(--green-fg);
+        border: 1px solid var(--green-bd);
+      }
+
+      .badge-partial {
+        background: var(--amber-bg);
+        color: var(--amber-fg);
+        border: 1px solid var(--amber-bd);
+      }
+
+      .badge-gap {
+        background: var(--red-bg);
+        color: var(--red-fg);
+        border: 1px solid var(--red-bd);
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 11.5px;
+        background: #f1f5f9;
+        color: #0f172a;
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+
+      .gap-list {
+        display: grid;
+        gap: 14px;
+      }
+
+      .gap-item {
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--red-fg);
+        border-radius: 12px;
+        padding: 16px 18px;
+        background: #fffafa;
+      }
+
+      .gap-item.warn {
+        border-left-color: var(--amber-fg);
+        background: #fffdf5;
+      }
+
+      .gap-item h3 {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 6px;
+      }
+
+      .gap-item p,
+      .gap-item li {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .gap-item ul {
+        margin-top: 6px;
+        padding-left: 18px;
+      }
+
+      .footer {
+        text-align: center;
+        font-size: 12px;
+        color: var(--subtle);
+        margin-top: 28px;
+      }
+
+      @media (max-width: 820px) {
+        .summary-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 520px) {
+        .summary-grid {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding: 22px;
+        }
+        .section {
+          padding: 18px;
+        }
+      }
+
+      @media print {
+        body {
+          background: #ffffff;
+          padding: 0;
+        }
+        .section,
+        .stat-card,
+        .gap-item {
+          box-shadow: none;
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header class="hero">
+        <div class="hero-eyebrow">Regulatory Readiness Audit · WAC 246-841A-440</div>
+        <h1>
+          WABON Online Classroom / Theory Delivery Compliance Status Report
+        </h1>
+        <p>
+          Codebase verification across <code>alikohub-v2</code> (LMS Frontend) and
+          <code>Aliko_backend</code> (Academy &amp; Financial Microservices) against
+          the Washington State Board of Nursing (WABON) Online Classroom / Theory
+          Delivery with Asynchronous Elements checklist.
+        </p>
+      </header>
+
+      <div class="verdict-banner">
+        <span class="verdict-badge">Not 100% Ready</span>
+        <div>
+          <h2>Overall Verdict: Core LMS Workflows Built, Critical Reviewer &amp; Submission Gaps Remain</h2>
+          <p>
+            Most technical compliance modules exist in code (hybrid tracks,
+            orientation lock, 30:1/20:1/10:1 caps, 90-day / 10-month windows,
+            rubrics, proctoring, remediation, and support diagnostics), but
+            <strong>three red gaps and four partial items</strong> prevent full
+            end-to-end compliance and immediate regulatory packet submission.
+          </p>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Requirements Audited</div>
+          <div class="stat-value">19</div>
+          <div class="stat-sub">4 General + 15 Evidence Standards</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Implemented</div>
+          <div class="stat-value" style="color: var(--green-fg)">12</div>
+          <div class="stat-sub">Verified backend + frontend</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Partial / Setup Needed</div>
+          <div class="stat-value" style="color: var(--amber-fg)">4</div>
+          <div class="stat-sub">Manual setup, SOPs, or gating gaps</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Blocking Gaps</div>
+          <div class="stat-value" style="color: var(--red-fg)">3</div>
+          <div class="stat-sub">Reviewer views, mock QA &amp; packet</div>
+        </div>
+      </div>
+
+      <!-- SECTION 1: GENERAL REQUIREMENTS -->
+      <section class="section">
+        <div class="section-header">
+          <h2>1. General Requirements (WAC 246-841A-440)</h2>
+          <span>4 of 4 audited</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 28%">Requirement</th>
+                <th style="width: 14%">Status</th>
+                <th style="width: 58%">Verified Code Evidence &amp; Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <strong>Hybrid format</strong>: Online async is classroom/theory
+                  only, correlated with in-person skills lab &amp; clinical
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>health-compliance.policy.ts</code> defines HEALTH course rules
+                  (35h theory / 33h lab / 40h clinical). Track model supports
+                  <code>THEORY_ASYNC</code>, <code>THEORY_SYNC</code>,
+                  <code>SKILLS_LAB_IN_PERSON</code>, and
+                  <code>CLINICAL_IN_PERSON</code>. Enforced at publish via
+                  <code>courses.service.ts#getPublishChecks</code>; <code>clinical.service.ts</code>
+                  requires lab skills pass before clinical shifts.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Commission access to both Instructor &amp; Student views</strong>
+                  (lessons, assignments, quizzes, discussions, instructor tools,
+                  evaluations, gradebook)
+                </td>
+                <td><span class="badge badge-gap">Gap</span></td>
+                <td>
+                  <code>ReviewerPortalPage.tsx</code> and
+                  <code>health-reviewer.service.ts</code> provide a dedicated
+                  read-only portal plus <code>/learn/:courseId</code> student player.
+                  However, <code>ProtectedRoute.tsx</code> (lines 31–41) locks
+                  <code>WABON_REVIEWER</code> and <code>COMMISSION_AUDITOR</code>
+                  exclusively to <code>/health/reviewer/*</code> and
+                  <code>/learn/*</code>, blocking live Instructor routes
+                  (<code>/instructor/*</code>, <code>/gradebook</code>,
+                  <code>/rubrics</code>, <code>/evaluations</code>).
+                  <code>InstructorRoute.tsx</code> also omits <code>WABON_REVIEWER</code>.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Max 30:1 student-to-instructor ratio</strong> for online /
+                  hybrid async theory
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>cohorts.service.ts</code> caps capacity at
+                  <code>assignedInstructors.length * 30</code> for HEALTH courses;
+                  <code>enrollments.service.ts</code> enforces the <code>30:1</code>
+                  cohort cap and <code>20</code>-student live class limit
+                  (<code>maxLiveCapacity</code>) during enrollment.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>3-month completion limit</strong> (90 days), except 10-month
+                  high school calendar
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>cohorts.service.ts</code> (lines 45–51) rejects HEALTH cohorts
+                  exceeding 90 days unless <code>isHighSchoolTenMonth</code> is
+                  enabled. <code>health-reviewer.service.ts</code> computes 90-day
+                  vs 300-day countdown windows. (Minor note:
+                  <code>compliance-exporter.service.ts#generateDossier</code> checks
+                  <code>days &lt;= 90</code> without checking <code>isHighSchoolTenMonth</code>.)
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 2: EVIDENCE OF MEETING STANDARDS -->
+      <section class="section">
+        <div class="section-header">
+          <h2>2. Requirements for Evidence of Meeting Standards</h2>
+          <span>15 of 15 audited</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 28%">Evidence Standard</th>
+                <th style="width: 14%">Status</th>
+                <th style="width: 58%">Verified Code Evidence &amp; Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <strong>1. Online delivery history / institutional support / Quality Matters</strong>
+                </td>
+                <td><span class="badge badge-gap">Hardcoded / Gap</span></td>
+                <td>
+                  <code>compliance-exporter.service.ts</code> (lines 137–153) returns
+                  static mock metrics (<code>qualityMattersCertified: true</code>,
+                  <code>qmReviewScore: '96/100'</code>, <code>qmReviewDate: '2025-11-15'</code>,
+                  <code>nnaapStateExamPassRatePercent: 94.2</code>,
+                  <code>cohortCompletionRatePercent: 91.8</code>) instead of real
+                  institutional records or uploaded QA proof.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>2. Correlation between curriculum and text readings</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>curriculum-crosswalk.service.ts</code> stores
+                  <code>CourseTextbook</code> records and maps chapters/page ranges
+                  directly to lessons via <code>LessonReading</code> (exposed in
+                  <code>LessonReadingsTab</code> and <code>CurriculumCompliancePage</code>).
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>3. Instructor interaction &amp; support during theory &amp; entire class</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  Threaded discussions (<code>discussions.service.ts</code>), course
+                  chat, announcements, manual grading feedback with remediation
+                  (<code>exercises.service.ts</code>), and support tickets
+                  (<code>SupportDeskPage.tsx</code>).
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>4. Close correlation of theory with skills lab and clinical</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  Modules map to track enums, <code>coreSkill.taughtInUnit</code> maps
+                  all 22+ skills to theory units, <code>teaching-schedule.service.ts</code>
+                  organizes live/lab sessions, and <code>clinical.service.ts</code>
+                  enforces passing lab skills before clinical shifts.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>5. Direct supervision role of approved RN instructor</strong> (theory, lab, clinical)
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>clinical.service.ts</code> validates active, non-expired
+                  <code>InstructorCredential</code> RN license before shift creation;
+                  <code>skills-lab.service.ts</code> records evaluator sign-off;
+                  <code>health-reviewer.service.ts</code> surfaces RN expiration, DOH
+                  verification, and director approval status.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>6. Student selection process &amp; entry requirements</strong>
+                </td>
+                <td><span class="badge badge-partial">Partial</span></td>
+                <td>
+                  <code>admissions.service.ts</code> captures ID, background check,
+                  TB test, immunizations, CPR cert, high school proof, and signed
+                  disclosures/enrollment agreement. <strong>Gap</strong>:
+                  <code>enrollments.service.ts</code> never requires an
+                  <code>APPROVED</code> admissions application before creating an
+                  <code>ACTIVE</code> enrollment, and <code>OrientationGate.tsx</code>
+                  checks only <code>agreementSigned</code> + <code>orientationCompleted</code>
+                  (and skips gating if <code>cohortId</code> is absent).
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>7. Live orientation prior to start</strong> (policies, schedule, conduct, LMS nav; hours excluded from min hours)
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>orientation.service.ts</code> enforces 9 items including
+                  <code>O-1</code> (live Welcome Session, <code>instructorOnly: true</code>)
+                  plus schedule/rules/conduct/LMS/tech checks/agreement, synced to
+                  Module 0 with <code>isCreditHour: false</code> and
+                  <code>countsTowardSeatTime: false</code>. Locked by
+                  <code>OrientationGate.tsx</code> &amp; <code>LessonView.tsx</code>.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>8. Week-1 academic assignment related to outcome for reporting attendance</strong>
+                </td>
+                <td><span class="badge badge-partial">Partial (Manual)</span></td>
+                <td>
+                  <code>exercises.service.ts</code> (lines 499–516) and
+                  <code>attendance.service.ts</code> mark Week-1 attendance verified
+                  when an exercise/discussion with <code>isWeekOneAttendanceGate</code>
+                  is graded. However, <code>importWabonTemplate</code> does not create
+                  or flag a default Week-1 gate item, and <code>getPublishChecks</code>
+                  does not check for one.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>9. Async unit discussion per unit with outcome, feedback, peer interaction &amp; rubric</strong>
+                </td>
+                <td><span class="badge badge-partial">Partial (Manual)</span></td>
+                <td>
+                  <code>discussions.service.ts</code> enforces <code>postFirst</code>,
+                  <code>minReplies</code>, <code>courseOutcome</code>, instructor
+                  grading, and linked rubrics; <code>getPublishChecks</code> verifies
+                  topic rubrics. However, <code>importWabonTemplate</code> only creates
+                  empty <code>Lesson</code> placeholders rather than actual
+                  <code>DiscussionTopic</code> + <code>Rubric</code> records.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>10. Facilitation of independent student study groups</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>study-groups.service.ts</code> and <code>StudyGroupsPage.tsx</code>
+                  allow enrolled cohort students to create, discover, and join peer
+                  study groups with meeting URLs.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>11. Robust individualized instructor feedback</strong> (human, non-automated)
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>exercises.service.ts</code> saves human instructor
+                  <code>feedback</code> and creates <code>studentRemediation</code>
+                  records whenever scores fall below 80%, paired with manual grading
+                  workflows in <code>SubmissionDetail.tsx</code>.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>12. Organized schedule of theory, lab &amp; clinical with paced deadlines</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>teaching-schedule.service.ts</code>, <code>StudentSchedules.tsx</code>,
+                  <code>StructuredLearningSchedule.tsx</code>, and
+                  <code>health-reviewer.service.ts</code> seat-time pace monitoring
+                  (<code>On pace</code> / <code>Behind</code>).
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>13. Student identity &amp; security during online exams</strong>
+                </td>
+                <td><span class="badge badge-met">Implemented</span></td>
+                <td>
+                  <code>exam-security.service.ts</code>, <code>LessonView.tsx</code>, and
+                  <code>SubmissionDetail.tsx</code> implement pre-exam Photo ID,
+                  webcam snapshot, honor code attestation, IP/UA logging, randomized
+                  <code>poolSize</code>, tab-blur counter (flagging at 3+), and
+                  auditor review controls.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>14. Technical support</strong> (reliability, privacy, security, backups, tech issues, LMS training)
+                </td>
+                <td><span class="badge badge-partial">Partial</span></td>
+                <td>
+                  <code>support-desk.service.ts</code> and <code>SupportDeskPage.tsx</code>
+                  capture browser/OS/WebRTC diagnostics with tickets and show
+                  compatibility, privacy, backup, and SLA descriptions. Formal
+                  written SOP/backup/privacy policy evidence still must be uploaded
+                  via <code>AdminProgramsApprovalsTab</code>.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>15. Single consolidated submission packet</strong> (all responses &amp; materials together)
+                </td>
+                <td><span class="badge badge-gap">Partial / Gap</span></td>
+                <td>
+                  <code>ComplianceAuditPage.tsx</code> exports raw JSON/CSV files and
+                  <code>ReviewerPortalPage.tsx</code>'s Crosswalk leaves 55 of 64 items
+                  as generic placeholders. Separate <code>ProgramDocument</code> uploads
+                  are not compiled with written WAC 246-841A-440 narrative answers
+                  into one ready-to-submit packet/PDF/ZIP.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 3: PRIORITY FIXES -->
+      <section class="section">
+        <div class="section-header">
+          <h2>3. Action Items Before Final WABON Submission</h2>
+          <span>Prioritized remediation checklist</span>
+        </div>
+        <div class="gap-list">
+          <div class="gap-item">
+            <h3>1. Enable Read-Only Instructor Views for WABON Reviewers</h3>
+            <p>
+              Allow <code>WABON_REVIEWER</code> and <code>COMMISSION_AUDITOR</code>
+              accounts read-only inspection access across <code>ProtectedRoute.tsx</code>
+              and <code>InstructorRoute.tsx</code> (or include read-only views of
+              gradebook, submissions feedback, discussion moderation, and evaluations)
+              so one reviewer login satisfies both student and instructor view access.
+            </p>
+          </div>
+
+          <div class="gap-item">
+            <h3>2. Replace Mocked QA Data &amp; Crosswalk Placeholders</h3>
+            <p>
+              Remove static QM/pass-rate values in
+              <code>compliance-exporter.service.ts</code> (lines 137–153) and generic
+              items #1–64 in <code>health-reviewer.service.ts</code> (lines 715–739);
+              wire real institutional history, real cohort/exam pass metrics, and
+              uploaded QM/support/backup documentation.
+            </p>
+          </div>
+
+          <div class="gap-item warn">
+            <h3>3. Enforce Admissions Approval &amp; Non-Cohort Orientation Guard</h3>
+            <p>
+              Require approved <code>StudentAdmissionsApplication</code> (or gate
+              access until approved) in <code>enrollments.service.ts</code>, and
+              ensure <code>OrientationGate.tsx</code> still verifies orientation/agreement
+              even if an enrollment is missing <code>cohortId</code>.
+            </p>
+          </div>
+
+          <div class="gap-item warn">
+            <h3>4. Pre-Populate Discussions, Rubrics &amp; Week-1 Attendance Gate</h3>
+            <p>
+              Ensure each HEALTH course has actual <code>DiscussionTopic</code> +
+              linked <code>Rubric</code> records, unit quizzes with valid pools,
+              and a flagged <code>isWeekOneAttendanceGate</code> exercise/topic
+              (and enforce Week-1 gate presence inside <code>getPublishChecks</code>).
+            </p>
+          </div>
+
+          <div class="gap-item warn">
+            <h3>5. Compile One Submission Package + Fix Backend USD Enrollment Payment</h3>
+            <ul>
+              <li>
+                Bundle written WAC 246-841A-440 narrative answers, syllabus/schedule,
+                enrollment agreement, privacy/backup/tech-support SOPs, and exported
+                evidence into one consolidated submission packet for WABON email delivery.
+              </li>
+              <li>
+                Patch <code>Aliko_backend</code> <code>enrollments.service.ts</code>
+                line 117 (check <code>priceInUsd &gt; 0</code> alongside <code>price &gt; 0</code>)
+                and gateway proxy IP forwarding (<code>xfwd: true</code> / <code>trust proxy</code>)
+                so paid USD courses do not enroll free.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        Generated from direct source inspection of <code>alikohub-v2</code> and
+        <code>Aliko_backend</code> · WAC 246-841A-440 Compliance Audit
+      </footer>
+    </div>
+  </body>
+</html>

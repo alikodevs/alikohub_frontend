@@ -1,7 +1,22 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { healthAdminService } from "../services/healthAdminService";
-import { healthReviewerService } from "../services/healthReviewerService";
+import {
+  healthAdminService,
+  type CreateRefundPayload,
+  type FacilityQueryParams,
+  type HealthApprovalQueryParams,
+  type ProgramDocumentQueryParams,
+  type RefundQueryParams,
+  type ReviewerQueryParams,
+} from "../services/healthAdminService";
+import {
+  healthReviewerService,
+  type ReviewerRequestQueryParams,
+} from "../services/healthReviewerService";
+
+const getErrMsg = (e: unknown, fallback: string) =>
+  (e as { response?: { data?: { message?: string } } })?.response?.data
+    ?.message || fallback;
 
 // ─── Health Admin Hooks ──────────────────────────────────────────────────────
 
@@ -12,10 +27,17 @@ export const useHealthAdminDashboard = () =>
     staleTime: 30_000,
   });
 
-export const useHealthAdminApprovals = () =>
+export const useHealthAdminApprovals = (params?: HealthApprovalQueryParams) =>
   useQuery({
-    queryKey: ["health-admin", "approvals"],
-    queryFn: healthAdminService.listApprovals,
+    queryKey: ["health-admin", "approvals", params],
+    queryFn: () => healthAdminService.listApprovals(params),
+  });
+
+export const useHealthAdminApprovalDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-admin", "approval", id],
+    queryFn: () => healthAdminService.getApprovalById(id!),
+    enabled: Boolean(id),
   });
 
 export const useCreateApproval = () => {
@@ -27,28 +49,48 @@ export const useCreateApproval = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
       toast.success("Regulatory approval record added");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to add approval"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to add approval")),
   });
 };
 
 export const useUpdateApproval = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: any }) =>
+    mutationFn: ({ id, payload }: { id: number | string; payload: Record<string, unknown> }) =>
       healthAdminService.updateApproval(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "approvals"] });
       qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
       toast.success("Regulatory approval updated");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to update approval"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update approval")),
   });
 };
 
-export const useProgramDocuments = () =>
+export const useDeleteApproval = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number | string) => healthAdminService.deleteApproval(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "approvals"] });
+      qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
+      toast.success("Regulatory approval removed");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to remove approval")),
+  });
+};
+
+export const useProgramDocuments = (params?: ProgramDocumentQueryParams) =>
   useQuery({
-    queryKey: ["health-admin", "program-documents"],
-    queryFn: healthAdminService.listProgramDocuments,
+    queryKey: ["health-admin", "program-documents", params],
+    queryFn: () => healthAdminService.listProgramDocuments(params),
+  });
+
+export const useProgramDocumentDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-admin", "program-document", id],
+    queryFn: () => healthAdminService.getProgramDocumentById(id!),
+    enabled: Boolean(id),
   });
 
 export const useCreateProgramDocument = () => {
@@ -59,7 +101,31 @@ export const useCreateProgramDocument = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "program-documents"] });
       toast.success("Program document added");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to add document"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to add document")),
+  });
+};
+
+export const useUpdateProgramDocument = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: number | string;
+      payload: {
+        courseId?: number | null;
+        title?: string;
+        category?: string;
+        fileUrl?: string;
+        sharedWithReviewer?: boolean;
+      };
+    }) => healthAdminService.updateProgramDocument(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "program-documents"] });
+      toast.success("Program document updated");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update document")),
   });
 };
 
@@ -71,7 +137,7 @@ export const useDeleteProgramDocument = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "program-documents"] });
       toast.success("Program document removed");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to remove document"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to remove document")),
   });
 };
 
@@ -81,10 +147,17 @@ export const useHealthAdminContentLibrary = (courseId?: number) =>
     queryFn: () => healthAdminService.getContentLibrary(courseId),
   });
 
-export const useHealthAdminReviewers = () =>
+export const useHealthAdminReviewers = (params?: ReviewerQueryParams) =>
   useQuery({
-    queryKey: ["health-admin", "reviewers"],
-    queryFn: healthAdminService.listReviewers,
+    queryKey: ["health-admin", "reviewers", params],
+    queryFn: () => healthAdminService.listReviewers(params),
+  });
+
+export const useHealthAdminReviewerDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-admin", "reviewer", id],
+    queryFn: () => healthAdminService.getReviewerById(id!),
+    enabled: Boolean(id),
   });
 
 export const useInviteReviewer = () => {
@@ -95,20 +168,85 @@ export const useInviteReviewer = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "reviewers"] });
       toast.success("Reviewer invitation created");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to invite reviewer"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to invite reviewer")),
   });
 };
 
 export const useUpdateReviewerStatus = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status }: { id: number; status: string }) =>
+    mutationFn: ({ id, status }: { id: number | string; status: string }) =>
       healthAdminService.updateReviewerStatus(id, status),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "reviewers"] });
       toast.success("Reviewer status updated");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to update reviewer"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update reviewer")),
+  });
+};
+
+export const useDeleteReviewer = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number | string) => healthAdminService.deleteReviewer(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "reviewers"] });
+      toast.success("Reviewer access removed");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to remove reviewer")),
+  });
+};
+
+export const useHealthAdminRefunds = (params?: RefundQueryParams) =>
+  useQuery({
+    queryKey: ["health-admin", "refunds", params],
+    queryFn: () => healthAdminService.listRefunds(params),
+  });
+
+export const useHealthAdminRefundDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-admin", "refund", id],
+    queryFn: () => healthAdminService.getRefundById(id!),
+    enabled: Boolean(id),
+  });
+
+export const useCreateRefund = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateRefundPayload) => healthAdminService.createRefund(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "refunds"] });
+      qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
+      toast.success("Refund request recorded");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to create refund request")),
+  });
+};
+
+export const useUpdateRefund = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number | string; status: string }) =>
+      healthAdminService.updateRefund(id, { status }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "refunds"] });
+      qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
+      toast.success("Refund status updated");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update refund")),
+  });
+};
+
+export const useDeleteRefund = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number | string) => healthAdminService.deleteRefund(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "refunds"] });
+      qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
+      toast.success("Refund request deleted");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to delete refund")),
   });
 };
 
@@ -124,10 +262,17 @@ export const useHealthAdminAnalytics = () =>
     queryFn: healthAdminService.getHealthAnalytics,
   });
 
-export const useHealthAdminFacilities = () =>
+export const useHealthAdminFacilities = (params?: FacilityQueryParams) =>
   useQuery({
-    queryKey: ["health-admin", "facilities"],
-    queryFn: healthAdminService.listFacilities,
+    queryKey: ["health-admin", "facilities", params],
+    queryFn: () => healthAdminService.listFacilities(params),
+  });
+
+export const useFacilityDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-admin", "facility", id],
+    queryFn: () => healthAdminService.getFacilityById(id!),
+    enabled: Boolean(id),
   });
 
 export const useCreateFacility = () => {
@@ -138,20 +283,32 @@ export const useCreateFacility = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "facilities"] });
       toast.success("Clinical facility added");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to add facility"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to add facility")),
   });
 };
 
 export const useUpdateFacility = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: any }) =>
+    mutationFn: ({ id, payload }: { id: number | string; payload: Record<string, unknown> }) =>
       healthAdminService.updateFacility(id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "facilities"] });
       toast.success("Clinical facility updated");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to update facility"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update facility")),
+  });
+};
+
+export const useDeleteFacility = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number | string) => healthAdminService.deleteFacility(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-admin", "facilities"] });
+      toast.success("Clinical facility removed");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to remove facility")),
   });
 };
 
@@ -173,7 +330,7 @@ export const useLockCourse = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
       toast.success(vars.locked ? "Course version locked" : "Course version unlocked");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to update lock state"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update lock state")),
   });
 };
 
@@ -186,7 +343,7 @@ export const useVerifyDohCredential = () => {
       qc.invalidateQueries({ queryKey: ["health-admin", "dashboard"] });
       toast.success("DOH credential verification recorded");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to verify DOH credential"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to verify DOH credential")),
   });
 };
 
@@ -280,10 +437,17 @@ export const useReviewerCrosswalk = (cohortId?: number) =>
     queryFn: () => healthReviewerService.getCrosswalk(cohortId),
   });
 
-export const useReviewerRequests = () =>
+export const useReviewerRequests = (params?: ReviewerRequestQueryParams) =>
   useQuery({
-    queryKey: ["health-reviewer", "requests"],
-    queryFn: healthReviewerService.listRequests,
+    queryKey: ["health-reviewer", "requests", params],
+    queryFn: () => healthReviewerService.listRequests(params),
+  });
+
+export const useReviewerRequestDetail = (id?: number | string) =>
+  useQuery({
+    queryKey: ["health-reviewer", "request", id],
+    queryFn: () => healthReviewerService.getRequestById(id!),
+    enabled: Boolean(id),
   });
 
 export const useCreateReviewerRequest = () => {
@@ -295,7 +459,7 @@ export const useCreateReviewerRequest = () => {
       qc.invalidateQueries({ queryKey: ["health-reviewer", "overview"] });
       toast.success("Request / finding submitted");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to create request"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to create request")),
   });
 };
 
@@ -308,7 +472,7 @@ export const useReplyToReviewerRequest = () => {
       qc.invalidateQueries({ queryKey: ["health-reviewer", "requests"] });
       toast.success("Reply posted");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to post reply"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to post reply")),
   });
 };
 
@@ -322,7 +486,20 @@ export const useUpdateReviewerRequestStatus = () => {
       qc.invalidateQueries({ queryKey: ["health-reviewer", "overview"] });
       toast.success("Request status updated");
     },
-    onError: (e: any) => toast.error(e?.response?.data?.message || "Failed to update status"),
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to update status")),
+  });
+};
+
+export const useDeleteReviewerRequest = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number | string) => healthReviewerService.deleteRequest(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["health-reviewer", "requests"] });
+      qc.invalidateQueries({ queryKey: ["health-reviewer", "overview"] });
+      toast.success("Reviewer request deleted");
+    },
+    onError: (e: unknown) => toast.error(getErrMsg(e, "Failed to delete request")),
   });
 };
 

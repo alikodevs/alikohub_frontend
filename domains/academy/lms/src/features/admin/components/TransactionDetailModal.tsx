@@ -13,6 +13,7 @@ import {
   DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTransactionDetail } from "@/features/student/hooks/usePayment";
 
 interface TransactionDetailModalProps {
   transaction: any;
@@ -25,22 +26,24 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   userMap,
   onClose,
 }) => {
-  if (!transaction) return null;
+  const { data: liveTx } = useTransactionDetail(transaction?.id);
+  const tx = liveTx || transaction;
+  if (!tx) return null;
 
-  const meta = transaction.metadata as any;
+  const meta = tx.metadata as any;
   const courseTitle =
     meta?.courseTitle ||
     meta?.courseName ||
     (meta?.courseId ? `Course #${meta.courseId}` : "—");
 
   const username =
-    userMap[transaction.userId] ||
-    transaction.user?.email ||
-    transaction.userId?.substring(0, 8) ||
+    userMap[tx.userId] ||
+    tx.user?.email ||
+    tx.userId?.substring(0, 8) ||
     "—";
 
-  const date = transaction.createdAt
-    ? new Date(transaction.createdAt).toLocaleString("en-US", {
+  const date = tx.createdAt
+    ? new Date(tx.createdAt).toLocaleString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -84,10 +87,10 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
               <span
                 className={cn(
                   "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border transition-colors duration-300",
-                  getStatusStyles(transaction.status),
+                  getStatusStyles(tx.status),
                 )}
               >
-                {transaction.status}
+                {tx.status}
               </span>
             </div>
           </div>
@@ -108,8 +111,8 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 Amount
               </p>
               <p className="text-lg font-bold text-zinc-900 dark:text-white transition-colors duration-300">
-                {transaction.currency || "USD"}{" "}
-                {Number(transaction.amount).toLocaleString()}
+                {tx.currency || "USD"}{" "}
+                {Number(tx.amount).toLocaleString()}
               </p>
             </div>
             <div className="bg-zinc-50 dark:bg-[#18181b] p-3 rounded-xl border border-zinc-200 dark:border-[#3f3f46] transition-colors duration-300">
@@ -161,15 +164,15 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
               <span
                 className={cn(
                   "px-2 py-0.5 rounded text-[10px] font-medium uppercase border transition-colors duration-300",
-                  transaction.provider === "CHAPA" &&
+                  tx.provider === "CHAPA" &&
                     "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20",
-                  transaction.provider === "STRIPE" &&
+                  tx.provider === "STRIPE" &&
                     "bg-[#EAF3F9] text-primary border-primary/20",
-                  !transaction.provider &&
+                  !tx.provider &&
                     "bg-zinc-500/10 text-zinc-650 dark:text-zinc-400 border-zinc-500/20",
                 )}
               >
-                {transaction.provider || "N/A"}
+                {tx.provider || "N/A"}
               </span>
             </div>
 
@@ -181,7 +184,7 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 </span>
               </div>
               <span className="text-[11px] font-mono text-zinc-500 transition-colors duration-300">
-                {transaction.id}
+                {tx.reference || tx.id}
               </span>
             </div>
           </div>
@@ -196,9 +199,9 @@ const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             Close
           </button>
 
-          {transaction.checkoutUrl && transaction.status === "PENDING" && (
+          {tx.checkoutUrl && tx.status === "PENDING" && (
             <a
-              href={transaction.checkoutUrl}
+              href={tx.checkoutUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-lg shadow-emerald-600/20"

@@ -438,8 +438,8 @@ const StudentLayout = ({ children }: { children: React.ReactNode }) => {
         {/* Scrollable content */}
         <main
           className={cn(
-            "flex-1",
-            isChatRoute ? "overflow-hidden" : "overflow-y-auto",
+            "flex-1 min-h-0",
+            isChatRoute ? "flex flex-col overflow-hidden" : "overflow-y-auto",
           )}
         >
           {children}

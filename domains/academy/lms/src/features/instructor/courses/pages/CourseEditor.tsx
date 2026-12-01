@@ -57,6 +57,7 @@ import {
   useDeleteLesson,
   useSubmitCourseForApproval,
   useCreateContent,
+  useUpdateContent,
   useDeleteContent,
   useCreateExercisesBulk,
   useUpdateExercise,
@@ -84,6 +85,7 @@ const InstructorCourseEditor = () => {
   const deleteLessonMutation = useDeleteLesson();
   const submitCourseMutation = useSubmitCourseForApproval();
   const createContentMutation = useCreateContent();
+  const updateContentMutation = useUpdateContent();
   const deleteContentMutation = useDeleteContent();
   const createExerciseMutation = useCreateExercisesBulk();
   const updateExerciseMutation = useUpdateExercise();
@@ -321,11 +323,22 @@ const InstructorCourseEditor = () => {
       toast.error("Lesson title is required");
       return;
     }
+    const selectedModule = course?.modules?.find(
+      (m) => String(m.id) === String(selectedModuleId),
+    );
+    const shouldFlagOrientation = Boolean(
+      isHealth &&
+        (selectedModule?.isOrientationModule ||
+          lessonType === "CHECKLIST" ||
+          lessonType === "SIGNATURE" ||
+          lessonType === "LIVE"),
+    );
     createLessonMutation.mutate(
       {
         moduleId: selectedModuleId,
         title: lessonTitle,
         type: lessonType,
+        ...(shouldFlagOrientation ? { isOrientationLesson: true } : {}),
         ...(isHealth && lessonEstimatedHours !== ""
           ? { estimatedHours: Number(lessonEstimatedHours) }
           : {}),
@@ -595,6 +608,18 @@ const InstructorCourseEditor = () => {
           isUpdatingModule={updateModuleMutation.isPending}
           isUpdatingLesson={updateLessonMutation.isPending}
           onAddContent={handleAddContent}
+          onCreateChecklistContent={(contentData) =>
+            createContentMutation.mutateAsync(contentData)
+          }
+          onUpdateChecklistContent={(cid, contentData) =>
+            updateContentMutation.mutateAsync({
+              contentId: cid,
+              data: contentData,
+            })
+          }
+          isSavingChecklistContent={
+            createContentMutation.isPending || updateContentMutation.isPending
+          }
           onAddExercise={handleAddExercise}
           onEditExercise={handleEditExercise}
           onDeleteModule={(mid) =>

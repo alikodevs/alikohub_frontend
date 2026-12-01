@@ -30,6 +30,7 @@ import {
 import {
   useAllTransactions,
   useUpdateTransactionStatus,
+  useDeleteTransaction,
 } from "@/features/student/hooks/usePayment";
 import { useAllUsers } from "@/features/auth/hooks/useAuth";
 import {
@@ -175,6 +176,8 @@ const AdminDashboard = () => {
   const { data: allTransactions, isLoading: allTransactionsLoading } =
     useAllTransactions();
   const updateTransactionMutation = useUpdateTransactionStatus();
+  const deleteTransactionMutation = useDeleteTransaction();
+  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | number | null>(null);
   const { data: allUsers } = useAllUsers();
 
   // Build firebaseId → display name map
@@ -1159,15 +1162,40 @@ const AdminDashboard = () => {
                                 </span>
                               </td>
                               <td className="px-4 py-4 whitespace-nowrap text-right">
-                                <button
-                                  onClick={() =>
-                                    setSelectedTransactionDetail(tx)
-                                  }
-                                  className="p-1.5 bg-zinc-100 hover:bg-zinc-200   border border-zinc-200  text-slate-600 hover:text-zinc-900 dark:hover:text-white rounded-lg transition-all"
-                                  title="View details"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
+                                <div className="inline-flex items-center gap-1.5 justify-end">
+                                  <button
+                                    onClick={() =>
+                                      setSelectedTransactionDetail(tx)
+                                    }
+                                    className="p-1.5 bg-zinc-100 hover:bg-zinc-200   border border-zinc-200  text-slate-600 hover:text-zinc-900 dark:hover:text-white rounded-lg transition-all"
+                                    title="View details"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  {confirmDeleteTxId === tx.id ? (
+                                    <button
+                                      type="button"
+                                      disabled={deleteTransactionMutation.isPending}
+                                      onClick={() =>
+                                        deleteTransactionMutation.mutate(tx.id, {
+                                          onSuccess: () => setConfirmDeleteTxId(null),
+                                        })
+                                      }
+                                      className="px-2 py-1 text-[11px] font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700"
+                                    >
+                                      Confirm
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteTxId(tx.id)}
+                                      className="p-1.5 bg-zinc-100 hover:bg-red-50 border border-zinc-200 text-slate-500 hover:text-red-600 rounded-lg transition-all"
+                                      title="Delete transaction"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );

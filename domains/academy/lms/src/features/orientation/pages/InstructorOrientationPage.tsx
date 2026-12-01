@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
 import { useInstructorCohortsList } from "@/features/rubric/hooks/useSeatTime";
 import {
@@ -20,6 +21,10 @@ import {
   Loader2,
   GraduationCap,
   ClipboardCheck,
+  BookOpen,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -27,6 +32,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isHealthCourse, useInstructorCourses } from "@/hooks/useAcademy";
 import { academyService } from "@/services/academyService";
 import { wabonComplianceService } from "@/features/rubric/services/wabonComplianceService";
+import { useOrientationsList } from "../hooks/useOrientation";
+import { StudentOrientationDetailPanel } from "../components/StudentOrientationDetailPanel";
 
 // ─── Instructor Orientation Management Page ─────────────────────────────────
 // Allows instructors to verify O-1 (Welcome session) for students in their
@@ -40,6 +47,12 @@ const InstructorOrientationPage: React.FC = () => {
     useInstructorCourses({ pageSize: 100 });
   const [selectedCohortId, setSelectedCohortId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "ALL" | "COMPLETED" | "INCOMPLETE"
+  >("ALL");
+  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(
+    null,
+  );
 
   const instructorHealthCourses = useMemo(() => {
     const courses: any[] =
@@ -126,7 +139,33 @@ const InstructorOrientationPage: React.FC = () => {
     }
   }, [healthCohorts, selectedCohortId]);
 
-  // Fetch students in cohort (admissions + census roster + instructor enrollments)
+  const selectedCohort = useMemo(
+    () =>
+      (
+        healthCohorts as Array<{
+          id?: number | string;
+          courseId?: number | string;
+          course?: { id?: number | string };
+        }>
+      ).find((cohort) => Number(cohort.id) === Number(selectedCohortId)) ||
+      null,
+    [healthCohorts, selectedCohortId],
+  );
+  const selectedCourseId =
+    selectedCohort?.courseId || selectedCohort?.course?.id || null;
+
+  // Fetch orientation records (GET /orientation) + cohort roster metadata
+  const { data: orientationListData, isLoading: orientationsLoading } =
+    useOrientationsList(
+      selectedCohortId
+        ? {
+            cohortId: selectedCohortId,
+            page: 1,
+            pageSize: 100,
+          }
+        : undefined,
+      Boolean(selectedCohortId),
+    );
   const { data: admissionsData, isLoading: studentsLoading } =
     useCohortAdmissions(selectedCohortId ?? 0);
   const { data: censusList, isLoading: censusLoading } =
@@ -199,6 +238,9 @@ const InstructorOrientationPage: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: ["orientation-status", selectedCohortId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["orientations-list"],
+      });
     },
     onError: (err: any) => {
       toast.error(
@@ -208,8 +250,12 @@ const InstructorOrientationPage: React.FC = () => {
     },
   });
 
-  // Build student list from admissions (StudentAdmissionsApplication.orientationChecklist), enrollments, and census roster
+  // Build student list from GET /orientation + admissions + enrollments + census roster
   const students = useMemo(() => {
+    const orientationRows = Array.isArray(orientationListData?.items)
+      ? orientationListData.items
+      : [];
+
     const apps: any[] = Array.isArray(admissionsData)
       ? admissionsData
       : (admissionsData as any)?.items ||
@@ -244,7 +290,7 @@ const InstructorOrientationPage: React.FC = () => {
       if (fullName) return { name: fullName, email };
 
       const sig = String(
-        row.agreementSignatureUrl || row.agreementSignature || ""
+        row.agreementSignatureUrl || row.agreementSignature || "",
       ).trim();
       if (sig && !sig.startsWith("http") && !sig.startsWith("data:")) {
         return { name: sig, email };
@@ -264,7 +310,6 @@ const InstructorOrientationPage: React.FC = () => {
       return { name: "", email };
     };
 
-    // Build shared identity lookup across all sources
     const identityMap = new Map<string, { name: string; email: string }>();
     [...enrollmentRows, ...censusRows, ...apps].forEach((row: any) => {
       const uid =
@@ -279,11 +324,17 @@ const InstructorOrientationPage: React.FC = () => {
       });
     });
 
-    const applicationByUser = new Map<string, any>();
+    const orientationByUser = new Map<string, any>();
     apps.forEach((app: any) => {
       const uid =
         app?.userId || app?.user?.id || app?.studentId || app?.user?.userId;
-      if (uid) applicationByUser.set(String(uid), app);
+      if (uid) orientationByUser.set(String(uid), app);
+    });
+    orientationRows.forEach((rec) => {
+      if (rec?.userId) {
+        const prev = orientationByUser.get(String(rec.userId)) || {};
+        orientationByUser.set(String(rec.userId), { ...prev, ...rec });
+      }
     });
 
     const getOrientationStats = (app?: any) => {
@@ -292,6 +343,10 @@ const InstructorOrientationPage: React.FC = () => {
           o1Completed: false,
           orientationCompleted: false,
           completedCount: 0,
+          hasOrientationRecord: false,
+          lmsTutorialCompleted: false,
+          netiquetteSigned: false,
+          techCheckPassed: false,
         };
       }
       const checkedSet = new Set<string>();
@@ -301,7 +356,7 @@ const InstructorOrientationPage: React.FC = () => {
       if (Array.isArray(rawChecklist)) {
         rawChecklist.forEach((it: any) => {
           const key = String(
-            it?.itemKey || it?.code || it?.key || ""
+            it?.itemKey || it?.code || it?.key || "",
           ).toUpperCase();
           if (key && (it?.completed || it?.isCompleted)) checkedSet.add(key);
         });
@@ -320,20 +375,25 @@ const InstructorOrientationPage: React.FC = () => {
       return {
         o1Completed: o1,
         orientationCompleted: Boolean(app.orientationCompleted),
-        completedCount: app.orientationCompleted
-          ? 9
-          : Math.min(9, checkedSet.size),
+        completedCount: checkedSet.size,
+        hasOrientationRecord: Boolean(
+          app.id ||
+            app.orientationCompleted ||
+            Object.keys(rawChecklist || {}).length > 0,
+        ),
+        lmsTutorialCompleted: Boolean(app.lmsTutorialCompleted),
+        netiquetteSigned: Boolean(app.netiquetteSigned),
+        techCheckPassed: Boolean(app.techCheckPassed),
       };
     };
 
-    // Merge: applications + enrollments + census roster
     const seenIds = new Set<string>();
     const merged: any[] = [];
 
     const pushStudent = (userId: string, row: any, defaultStatus: string) => {
       if (!userId || seenIds.has(userId)) return;
       seenIds.add(userId);
-      const app = applicationByUser.get(userId);
+      const app = orientationByUser.get(userId);
       const idInfo = identityMap.get(userId) || { name: "", email: "" };
       merged.push({
         userId,
@@ -343,6 +403,10 @@ const InstructorOrientationPage: React.FC = () => {
         ...getOrientationStats(app),
       });
     };
+
+    orientationRows.forEach((rec) => {
+      if (rec?.userId) pushStudent(String(rec.userId), rec, "PENDING");
+    });
 
     apps.forEach((app: any) => {
       const uid =
@@ -361,23 +425,30 @@ const InstructorOrientationPage: React.FC = () => {
     });
 
     return merged;
-  }, [admissionsData, censusList, enrollmentsData]);
+  }, [orientationListData, admissionsData, censusList, enrollmentsData]);
 
-  // Filter by search
+  // Filter by search & completion filter
   const filteredStudents = useMemo(() => {
-    if (!searchTerm.trim()) return students;
-    const q = searchTerm.toLowerCase();
-    return students.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q)
-    );
-  }, [students, searchTerm]);
+    return students.filter((s) => {
+      if (statusFilter === "COMPLETED" && !s.orientationCompleted) {
+        return false;
+      }
+      if (statusFilter === "INCOMPLETE" && s.orientationCompleted) {
+        return false;
+      }
+      if (!searchTerm.trim()) return true;
+      const q = searchTerm.toLowerCase();
+      return (
+        s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)
+      );
+    });
+  }, [students, searchTerm, statusFilter]);
 
   const isLoading =
     cohortsLoading ||
     coursesLoading ||
     perCourseCohortsLoading ||
+    orientationsLoading ||
     studentsLoading ||
     censusLoading ||
     enrollmentsLoading;
@@ -449,7 +520,44 @@ const InstructorOrientationPage: React.FC = () => {
                   />
                 </div>
               </div>
+              <div className="sm:w-44">
+                <label className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1.5 block">
+                  Filter
+                </label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(
+                      e.target.value as "ALL" | "COMPLETED" | "INCOMPLETE",
+                    )
+                  }
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-primary outline-none cursor-pointer"
+                >
+                  <option value="ALL">All Students</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="INCOMPLETE">Incomplete</option>
+                </select>
+              </div>
             </div>
+            {selectedCourseId && (
+              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <p className="text-xs text-slate-500">
+                  Manage Module 0 orientation lessons and uploaded study materials in Course Editor. Checklist definitions come from the backend orientation API.
+                </p>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 h-8 text-xs font-medium"
+                >
+                  <Link to={`/instructor/courses/${selectedCourseId}`}>
+                    <BookOpen className="w-3.5 h-3.5 mr-1.5" />
+                    Edit Module 0 Curriculum
+                    <ExternalLink className="w-3 h-3 ml-1.5" />
+                  </Link>
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -494,98 +602,129 @@ const InstructorOrientationPage: React.FC = () => {
             )}
 
             {/* Student Cards */}
-            {filteredStudents.map((student) => (
-              <div
-                key={student.userId}
-                className={cn(
-                  "bg-white border rounded-xl p-4 flex items-center justify-between gap-4 transition-all",
-                  student.o1Completed
-                    ? "border-emerald-200 bg-emerald-50/30"
-                    : "border-slate-200 hover:border-slate-300"
-                )}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    className={cn(
-                      "w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold",
-                      student.o1Completed
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-slate-100 text-slate-500"
-                    )}
-                  >
-                    {student.name
-                      .split(" ")
-                      .map((n: string) => n[0])
-                      .join("")
-                      .substring(0, 2)
-                      .toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900 truncate">
-                      {student.name}
-                    </p>
-                    <p className="text-xs text-slate-400 truncate">
-                      {student.email}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Orientation Progress */}
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="hidden sm:flex flex-col items-end gap-0.5">
-                    <span className="text-xs text-slate-500">
-                      Checklist: {student.completedCount}/9
-                    </span>
-                    {student.orientationCompleted && (
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] border-emerald-300 text-emerald-700 bg-emerald-50"
+            {filteredStudents.map((student) => {
+              const isExpanded = expandedStudentId === student.userId;
+              return (
+                <div
+                  key={student.userId}
+                  className={cn(
+                    "bg-white border rounded-xl p-4 transition-all",
+                    student.o1Completed
+                      ? "border-emerald-200 bg-emerald-50/30"
+                      : "border-slate-200 hover:border-slate-300",
+                  )}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className={cn(
+                          "w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold",
+                          student.o1Completed
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-slate-100 text-slate-500",
+                        )}
                       >
-                        Orientation Complete
-                      </Badge>
-                    )}
+                        {student.name
+                          .split(" ")
+                          .map((n: string) => n[0])
+                          .join("")
+                          .substring(0, 2)
+                          .toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 truncate">
+                          {student.name}
+                        </p>
+                        <p className="text-xs text-slate-400 truncate">
+                          {student.email}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Orientation Progress & Actions */}
+                    <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                      <div className="hidden sm:flex flex-col items-end gap-0.5 mr-1">
+                        <span className="text-xs text-slate-500">
+                          Verified: {student.completedCount}
+                        </span>
+                        {student.orientationCompleted && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] border-emerald-300 text-emerald-700 bg-emerald-50"
+                          >
+                            Orientation Complete
+                          </Badge>
+                        )}
+                      </div>
+
+                      {student.o1Completed ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5 border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 h-9 px-3 rounded-lg font-medium text-xs"
+                          onClick={() =>
+                            verifyO1Mutation.mutate({
+                              studentUserId: student.userId,
+                              completed: false,
+                            })
+                          }
+                          disabled={verifyO1Mutation.isPending}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          O-1 Verified
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="gap-1.5 bg-primary hover:bg-[#084B78] text-white h-9 px-4 rounded-lg font-medium text-xs shadow-sm"
+                          onClick={() =>
+                            verifyO1Mutation.mutate({
+                              studentUserId: student.userId,
+                              completed: true,
+                            })
+                          }
+                          disabled={verifyO1Mutation.isPending}
+                        >
+                          {verifyO1Mutation.isPending ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                          )}
+                          Verify O-1
+                        </Button>
+                      )}
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-9 px-3 rounded-lg text-xs font-medium gap-1"
+                        onClick={() =>
+                          setExpandedStudentId(
+                            isExpanded ? null : student.userId,
+                          )
+                        }
+                      >
+                        Manage
+                        {isExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </Button>
+                    </div>
                   </div>
 
-                  {/* O-1 Verify Button */}
-                  {student.o1Completed ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1.5 border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 h-9 px-3 rounded-lg font-medium text-xs"
-                      onClick={() =>
-                        verifyO1Mutation.mutate({
-                          studentUserId: student.userId,
-                          completed: false,
-                        })
-                      }
-                      disabled={verifyO1Mutation.isPending}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      O-1 Verified
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      className="gap-1.5 bg-primary hover:bg-[#084B78] text-white h-9 px-4 rounded-lg font-medium text-xs shadow-sm"
-                      onClick={() =>
-                        verifyO1Mutation.mutate({
-                          studentUserId: student.userId,
-                          completed: true,
-                        })
-                      }
-                      disabled={verifyO1Mutation.isPending}
-                    >
-                      {verifyO1Mutation.isPending ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                      )}
-                      Verify O-1
-                    </Button>
+                  {isExpanded && selectedCohortId && (
+                    <StudentOrientationDetailPanel
+                      cohortId={selectedCohortId}
+                      studentUserId={student.userId}
+                      hasOrientationRecord={Boolean(student.hasOrientationRecord)}
+                    />
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
