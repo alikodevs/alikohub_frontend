@@ -150,6 +150,7 @@ export const CurriculumTab = ({
     hourType: string;
     isCreditHour: boolean;
     countsTowardSeatTime: boolean;
+    isWeekOneAttendanceGate: boolean;
     mappedCompetency: string;
     crosswalkRow: string;
   } | null>(null);
@@ -197,6 +198,7 @@ export const CurriculumTab = ({
       hourType: l?.hourType || "THEORY",
       isCreditHour: l?.isCreditHour !== false,
       countsTowardSeatTime: l?.countsTowardSeatTime !== false,
+      isWeekOneAttendanceGate: Boolean(l?.isWeekOneAttendanceGate),
       mappedCompetency: l?.mappedCompetency || "",
       crosswalkRow:
         l?.crosswalkRow !== undefined && l?.crosswalkRow !== null
@@ -291,6 +293,7 @@ export const CurriculumTab = ({
               hourType: editingLesson.hourType,
               isCreditHour: editingLesson.isCreditHour,
               countsTowardSeatTime: editingLesson.countsTowardSeatTime,
+              isWeekOneAttendanceGate: editingLesson.isWeekOneAttendanceGate,
               mappedCompetency: editingLesson.mappedCompetency.trim() || null,
               crosswalkRow:
                 editingLesson.crosswalkRow !== ""
@@ -924,6 +927,24 @@ export const CurriculumTab = ({
                           className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
                         />
                         <span>Counts toward online seat time</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={editingLesson.isWeekOneAttendanceGate}
+                          onChange={(e) =>
+                            setEditingLesson((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    isWeekOneAttendanceGate: e.target.checked,
+                                  }
+                                : prev,
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                        />
+                        <span>Week-1 attendance gate (WAC 246-841A-440)</span>
                       </label>
                     </div>
                   </div>

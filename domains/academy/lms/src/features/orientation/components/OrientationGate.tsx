@@ -167,10 +167,15 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
       myApplication?.agreementSignatureUrl ||
       myApplication?.agreementSignature
   );
+  const isAdmissionsApproved =
+    String(myApplication?.status || "").toUpperCase() === "APPROVED";
 
   // For HEALTH courses with Module 0, allow entering LessonView so Module 0 stays accessible
-  // while LessonView itself locks Unit 1+ lessons until orientation & agreement are complete.
-  if (cohortId && (!isOrientationDone || !isAgreementDone) && !hasModuleZero) {
+  // while LessonView itself locks Unit 1+ lessons until admissions, orientation, & agreement are complete.
+  if (
+    (!cohortId || !isOrientationDone || !isAgreementDone || !isAdmissionsApproved) &&
+    !hasModuleZero
+  ) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -217,6 +222,12 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
                 </span>
               </div>
               <div className="flex items-center justify-between">
+                <span className="text-slate-400">Admissions Clearance:</span>
+                <span className={isAdmissionsApproved ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
+                  {isAdmissionsApproved ? "Approved" : myApplication?.status || "Not Approved"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="text-slate-400">Enrollment Agreement:</span>
                 <span className={isAgreementDone ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
                   {isAgreementDone ? "Signed" : "Not Signed"}
@@ -224,7 +235,9 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Assigned Cohort:</span>
-                <span className="font-semibold text-white">Cohort #{cohortId}</span>
+                <span className="font-semibold text-white">
+                  {cohortId ? `Cohort #${cohortId}` : "Not Assigned"}
+                </span>
               </div>
             </div>
           </div>
@@ -238,16 +251,18 @@ export const OrientationGate: React.FC<OrientationGateProps> = ({ children }) =>
             >
               <LayoutDashboard className="w-4 h-4 mr-2" /> Dashboard
             </Button>
-            {!isAgreementDone && (
+            {(!isAgreementDone || !isAdmissionsApproved) && (
               <Button
                 variant="outline"
-                onClick={() => navigate(`/admissions?cohortId=${cohortId}`)}
+                onClick={() =>
+                  navigate(cohortId ? `/admissions?cohortId=${cohortId}` : "/admissions")
+                }
                 className="w-full sm:w-auto bg-slate-800 border-amber-500/40 text-amber-300 hover:bg-slate-700 text-xs font-bold rounded-xl h-11 px-5"
               >
-                Sign Agreement
+                {!isAgreementDone ? "Sign Agreement" : "Admissions Clearance"}
               </Button>
             )}
-            {!isOrientationDone && (
+            {!isOrientationDone && cohortId && (
               <Button
                 onClick={() =>
                   navigate(

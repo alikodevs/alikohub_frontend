@@ -93,7 +93,7 @@ const RegisterPage = () => {
   return (
     <AuthLayout
       heading="Create your account"
-      subheading="Join 1,200+ learners already on Aliko Academy"
+      subheading="Start learning on Aliko Academy"
     >
       <Form {...form}>
         <motion.form

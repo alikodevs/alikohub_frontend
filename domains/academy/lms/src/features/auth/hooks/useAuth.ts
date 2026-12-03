@@ -398,6 +398,8 @@ export const usePortalMode = () => {
     baseRole === "ADMIN" ||
     baseRole === "COURSE_MANAGER" ||
     baseRole === "COMMISSION_AUDITOR" ||
+    baseRole === "WABON_REVIEWER" ||
+    activeRole === "WABON_REVIEWER" ||
     instructorStatus === "ACCEPTED" ||
     instructorStatus === "APPROVED" ||
     instructorStatus === "ACTIVE" ||

@@ -69,7 +69,7 @@ interface CalendarEvent {
   subtitle?: string;
   startTime: Date;
   endTime: Date;
-  type: "LIVE" | "RECORDING" | "Q_AND_A" | "OFFICE_HOURS" | "WORKSHOP" | "CLINICAL_SHIFT";
+  type: "LIVE" | "RECORDING" | "Q_AND_A" | "OFFICE_HOURS" | "WORKSHOP" | "SKILLS_LAB" | "CLINICAL_SHIFT";
   courseId?: number;
   courseTitle?: string;
   cohortName?: string;
@@ -567,6 +567,12 @@ const StudentSchedules = () => {
         return {
           cardBg: "bg-purple-50/90 hover:bg-purple-100/90 text-purple-950 border-purple-200 border-l-4 border-l-purple-500",
           badgeBg: "bg-purple-100 text-purple-700",
+          icon: Stethoscope,
+        };
+      case "SKILLS_LAB":
+        return {
+          cardBg: "bg-teal-50/90 hover:bg-teal-100/90 text-teal-950 border-teal-200 border-l-4 border-l-teal-500",
+          badgeBg: "bg-teal-100 text-teal-700",
           icon: Stethoscope,
         };
       case "WORKSHOP":

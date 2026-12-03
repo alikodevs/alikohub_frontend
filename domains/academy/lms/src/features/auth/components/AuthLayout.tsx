@@ -9,14 +9,8 @@ interface AuthLayoutProps {
 const features = [
   { icon: BookOpen, label: "Expert-led Courses" },
   { icon: Award, label: "Earn Certificates" },
-  { icon: Users, label: "1,200+ Learners" },
+  { icon: Users, label: "Cohort & Guided Learning" },
   { icon: Zap, label: "Learn at Your Pace" },
-];
-
-const stats = [
-  { value: "1,200+", label: "Learners" },
-  { value: "50+", label: "Courses" },
-  { value: "4.8★", label: "Rating" },
 ];
 
 const AuthLayout = ({ children, heading, subheading }: AuthLayoutProps) => {
@@ -96,21 +90,6 @@ const AuthLayout = ({ children, heading, subheading }: AuthLayoutProps) => {
           </div>
 
           <div className="border-t border-white/20" />
-
-          {/* Stats */}
-          <div className="flex items-center justify-center gap-6">
-            {stats.map(({ value, label }, i) => (
-              <div key={label} className="flex items-center gap-6">
-                <div className="text-center">
-                  <p className="text-xl font-heading font-semibold text-white">{value}</p>
-                  <p className="text-xs text-white/60">{label}</p>
-                </div>
-                {i < stats.length - 1 && (
-                  <div className="w-px h-8 bg-white/20" />
-                )}
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 

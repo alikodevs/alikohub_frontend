@@ -167,6 +167,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
   const [newTopicForm, setNewTopicForm] = useState({
     title: "",
     prompt: "",
+    courseOutcome: "",
     rubricId: "",
     dueDate: "",
     postFirst: true,
@@ -178,6 +179,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
   const [editTopicForm, setEditTopicForm] = useState({
     title: "",
     prompt: "",
+    courseOutcome: "",
     rubricId: "",
     dueDate: "",
   });
@@ -200,6 +202,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
     setEditTopicForm({
       title: activeTopic.title || "",
       prompt: activeTopic.prompt || (activeTopic as any).description || "",
+      courseOutcome: (activeTopic as any).courseOutcome || "",
       rubricId: activeTopic.rubricId || activeTopic.rubricRef?.id || "",
       dueDate: rawDue ? rawDue.slice(0, 16) : "",
     });
@@ -226,11 +229,12 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
         dto: {
           title: editTopicForm.title.trim(),
           prompt: editTopicForm.prompt.trim(),
+          courseOutcome: editTopicForm.courseOutcome.trim() || undefined,
           rubricId: editTopicForm.rubricId || undefined,
           dueDate: editTopicForm.dueDate
             ? new Date(editTopicForm.dueDate).toISOString()
             : undefined,
-        },
+        } as any,
       });
       setIsEditTopicOpen(false);
     } catch {
@@ -254,6 +258,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
         moduleId: Number(moduleId) || 1,
         title: newTopicForm.title.trim(),
         prompt: newTopicForm.prompt.trim(),
+        courseOutcome: newTopicForm.courseOutcome.trim() || undefined,
         rubricId: newTopicForm.rubricId || undefined,
         dueDate: newTopicForm.dueDate
           ? new Date(newTopicForm.dueDate).toISOString()
@@ -269,6 +274,7 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
       setNewTopicForm({
         title: "",
         prompt: "",
+        courseOutcome: "",
         rubricId: "",
         dueDate: "",
         postFirst: true,
@@ -523,6 +529,16 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
                     placeholder="Pose a realistic clinical scenario requiring critical thinking, infection control protocols, and textbook citations..."
                     className="text-xs rounded-xl min-h-[110px] resize-none"
                     required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">Mapped Course / Unit Outcome (WABON)</label>
+                  <Input
+                    value={newTopicForm.courseOutcome}
+                    onChange={(e) => setNewTopicForm((prev) => ({ ...prev, courseOutcome: e.target.value }))}
+                    placeholder="e.g. Demonstrate standard precautions & infection control (Unit 2 Outcome)"
+                    className="text-xs rounded-xl"
                   />
                 </div>
 
@@ -1144,6 +1160,16 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Mapped Course / Unit Outcome (WABON)</label>
+                <Input
+                  value={editTopicForm.courseOutcome}
+                  onChange={(e) => setEditTopicForm((prev) => ({ ...prev, courseOutcome: e.target.value }))}
+                  placeholder="e.g. Demonstrate standard precautions & infection control"
+                  className="text-xs rounded-xl"
+                />
+              </div>
+
               <RubricSelector
                 selectedRubricId={editTopicForm.rubricId}
                 onSelectRubric={(rubricId) =>
@@ -1233,6 +1259,16 @@ export const DiscussionForumView: React.FC<DiscussionForumViewProps> = ({
                   placeholder="Pose a realistic clinical scenario requiring critical thinking, infection control protocols, and textbook citations..."
                   className="text-xs rounded-xl min-h-[110px] resize-none"
                   required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Mapped Course / Unit Outcome (WABON)</label>
+                <Input
+                  value={newTopicForm.courseOutcome}
+                  onChange={(e) => setNewTopicForm((prev) => ({ ...prev, courseOutcome: e.target.value }))}
+                  placeholder="e.g. Demonstrate standard precautions & infection control (Unit 2 Outcome)"
+                  className="text-xs rounded-xl"
                 />
               </div>
 

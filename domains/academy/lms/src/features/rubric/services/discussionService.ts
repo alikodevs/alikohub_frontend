@@ -170,6 +170,9 @@ export const discussionService = {
     if ((dto as any).minReplies !== undefined) {
       payload.minReplies = Number((dto as any).minReplies);
     }
+    if ((dto as any).courseOutcome !== undefined) {
+      payload.courseOutcome = (dto as any).courseOutcome;
+    }
 
     let response;
     try {
@@ -206,6 +209,9 @@ export const discussionService = {
     }
     if (dto.title !== undefined) {
       payload.title = dto.title;
+    }
+    if ((dto as any).courseOutcome !== undefined) {
+      payload.courseOutcome = (dto as any).courseOutcome;
     }
     if (dto.dueDate || dto.dueAt) {
       payload.dueDate = dto.dueDate || dto.dueAt;

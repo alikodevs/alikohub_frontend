@@ -203,6 +203,7 @@ export const ScheduleTab = ({ courseId }: ScheduleTabProps) => {
                   <option value="Q_AND_A">Q &amp; A / Mentorship</option>
                   <option value="OFFICE_HOURS">Office Hours</option>
                   <option value="WORKSHOP">Workshop</option>
+                  <option value="SKILLS_LAB">Skills lab (in person)</option>
                 </select>
               </div>
 

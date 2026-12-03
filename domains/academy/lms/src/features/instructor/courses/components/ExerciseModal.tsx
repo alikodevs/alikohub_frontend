@@ -94,6 +94,9 @@ export const ExerciseModal = ({
     correctAnswer: initialData?.correctAnswer || "",
     points: initialData?.points || 1,
     rubricId: initialData?.rubricId || "",
+    isWeekOneAttendanceGate: Boolean(initialData?.isWeekOneAttendanceGate),
+    poolSize: initialData?.poolSize ? String(initialData.poolSize) : "",
+    maxAttempts: initialData?.maxAttempts ? String(initialData.maxAttempts) : "",
   });
 
   // Update form if initialData or initialTitle changes
@@ -109,6 +112,9 @@ export const ExerciseModal = ({
           correctAnswer: initialData.correctAnswer || "",
           points: initialData.points || 1,
           rubricId: initialData.rubricId || "",
+          isWeekOneAttendanceGate: Boolean(initialData.isWeekOneAttendanceGate),
+          poolSize: initialData.poolSize ? String(initialData.poolSize) : "",
+          maxAttempts: initialData.maxAttempts ? String(initialData.maxAttempts) : "",
         });
         const [, batchId] = initialData.title?.split(" ||| ") || [];
         if (batchId) setActiveBatchId(batchId);
@@ -230,6 +236,15 @@ export const ExerciseModal = ({
       options: validType === "SHORT_TEXT" ? [] : data.options,
       correctAnswer: data.correctAnswer,
       points: Number(data.points) || 1,
+      isWeekOneAttendanceGate: Boolean(data.isWeekOneAttendanceGate),
+      ...(data.poolSize && Number(data.poolSize) > 0
+        ? { poolSize: Number(data.poolSize) }
+        : {}),
+      ...(data.maxAttempts && Number(data.maxAttempts) > 0
+        ? { maxAttempts: Number(data.maxAttempts) }
+        : initialData
+          ? { maxAttempts: null }
+          : {}),
       ...(data.rubricId
         ? { rubricId: data.rubricId }
         : initialData
@@ -485,6 +500,53 @@ export const ExerciseModal = ({
                   }}
                   label="Attach Optional Rubric Criteria (Optional)"
                 />
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.isWeekOneAttendanceGate)}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        isWeekOneAttendanceGate: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span>Week-1 attendance gate</span>
+                </label>
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-xs font-medium text-slate-700">
+                    Random Pool Size
+                  </span>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={formData.poolSize}
+                    onChange={(e) =>
+                      setFormData({ ...formData, poolSize: e.target.value })
+                    }
+                    placeholder="All"
+                    className="h-7 w-20 text-xs text-center bg-white"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 sm:col-span-2">
+                  <span className="text-xs font-medium text-slate-700">
+                    Max Attempts (leave blank for unlimited practice)
+                  </span>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={formData.maxAttempts}
+                    onChange={(e) =>
+                      setFormData({ ...formData, maxAttempts: e.target.value })
+                    }
+                    placeholder="Unlimited"
+                    className="h-7 w-24 text-xs text-center bg-white"
+                  />
+                </div>
               </div>
             </div>
           )}

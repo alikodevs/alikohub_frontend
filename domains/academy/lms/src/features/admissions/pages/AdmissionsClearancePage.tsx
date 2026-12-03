@@ -312,7 +312,7 @@ export const AdmissionsClearancePage: React.FC = () => {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(18);
       doc.setTextColor(15, 27, 52); // #0F1B34
-      doc.text("ALIKOHUB ACADEMY", 20, 22);
+      doc.text("Aliko Academy Health (AlikoHub LLC dba Aliko Academy)", 20, 22);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(14);
@@ -421,7 +421,7 @@ export const AdmissionsClearancePage: React.FC = () => {
                 Admissions Clearance
               </h1>
               <p className="text-xs sm:text-sm text-[#5A6B8C] mt-1 font-normal">
-                Complete prerequisites, enrollment agreement and orientation to unlock coursework
+                Orientation O-1 to O-9 plus signed enrollment agreement unlock Unit 1. Government ID and diploma/GED are checked at admission; background check, TB, immunizations, and CPR are due before the first clinical shift.
               </p>
             </div>
 
@@ -986,7 +986,7 @@ export const AdmissionsClearancePage: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-[#5A6B8C] leading-relaxed">
-                  Complete 3 orientation items before your first lesson unlocks.
+                  Complete 9 orientation items (O-1 to O-9) plus signed enrollment agreement before Unit 1 unlocks.
                 </p>
 
                 <div className="p-3 rounded-xl bg-slate-50 border border-[#E1E7F1] text-xs text-[#5A6B8C] space-y-0.5">
@@ -1096,7 +1096,7 @@ export const AdmissionsClearancePage: React.FC = () => {
             <div className="p-4 rounded-2xl bg-slate-50 border border-[#E1E7F1] space-y-4 max-h-72 overflow-y-auto custom-scrollbar font-mono text-[11px] text-slate-800">
               <div className="border-b border-slate-200 pb-2">
                 <p className="font-bold text-[#0F1B34] text-xs">
-                  ALIKOHUB ACADEMY — NURSING ASSISTANT CERTIFIED (CNA) ENROLLMENT AGREEMENT
+                  Aliko Academy Health (AlikoHub LLC dba Aliko Academy) — NURSING ASSISTANT CERTIFIED (NA-C) ENROLLMENT AGREEMENT
                 </p>
                 <p className="text-[10px] text-slate-500 mt-0.5">
                   Authorized by the Washington State Board of Nursing (WABON) &amp; Washington Workforce Board
@@ -1104,20 +1104,20 @@ export const AdmissionsClearancePage: React.FC = () => {
               </div>
 
               <div>
-                <p className="font-bold text-[#0F1B34]">1. PROGRAMMATIC STRUCTURE &amp; MANDATORY CLOCK HOURS</p>
+                <p className="font-bold text-[#0F1B34]">1. PROGRAMMATIC STRUCTURE, SCHEDULE &amp; MANDATORY CLOCK HOURS</p>
                 <p className="mt-1">
-                  The Nursing Assistant Certified (CNA) program comprises 108 total statutory hours:
+                  The Nursing Assistant Certified (NA-C) program comprises 108 total statutory hours over 4 weeks (Feb 1 – Feb 26, 2027), with up to 3 calendar months outer deadline for approved make-up time:
                   <br />• 35 Clock Hours: Online Theory &amp; Didactic Instruction (WAC 246-841A-420)
                   <br />• 33 Clock Hours: Hands-On Skills Lab Practice (WAC 246-841A-430)
-                  <br />• 40 Clock Hours: Direct In-Person Clinical Externship Rotations (WAC 246-841A-440)
-                  <br />Mandatory program orientation is a prerequisite and does not count toward required theory hours.
+                  <br />• 40 Clock Hours: Direct In-Person Clinical Externship Rotations (WAC 246-841A-440) at Kindred Hospital Seattle – First Hill or 1st Advocate Adult Family Home
+                  <br />Mandatory program orientation (O-1 to O-9) plus this signed enrollment agreement unlock Unit 1 and do not count toward required theory hours.
                 </p>
               </div>
 
               <div>
                 <p className="font-bold text-[#0F1B34]">2. PACING, ATTENDANCE &amp; ACTIVE SEAT-TIME VERIFICATION</p>
                 <p className="mt-1">
-                  • Completion Window: Theory instruction follows a paced cohort calendar with specific unit deadlines and must be fully completed within 3 months of start date.
+                  • Completion Window: Theory instruction follows a paced 4-week cohort calendar (Feb 1 – Feb 26, 2027), with a 3-calendar-month maximum outer deadline for make-up completion.
                   <br />• Telemetry Seat-Time: Online attendance requires 35 verified hours recorded via automated 30-second telemetry heartbeats. Window blur, tab switching, or inactivity pauses accrual.
                   <br />• Week-One Census Gate: Students must submit the designated Week 1 academic attendance assignment to verify active standing. Failure to complete results in administrative withdrawal.
                 </p>
@@ -1126,22 +1126,22 @@ export const AdmissionsClearancePage: React.FC = () => {
               <div>
                 <p className="font-bold text-[#0F1B34]">3. PASSING &amp; GRADUATION REQUIREMENTS</p>
                 <p className="mt-1">
-                  • Theory: Minimum cumulative grade of 80% on all module quizzes, unit assignments, and midterm/final examinations.
+                  • Theory: Minimum score of 80% on every unit quiz (Unit 1 Quiz to Unit 9 Quiz), up to 3 tries per unit quiz.
                   <br />• Skills Lab: 100% competency mastery on all 22 state-tested nursing assistant skills verified by approved faculty.
-                  <br />• Clinical Externship: 40 hours of direct patient care supervised at a maximum 10:1 student-to-instructor ratio.
+                  <br />• Clinical Externship: 40 hours of direct patient care supervised at a maximum 10:1 student-to-instructor ratio at Kindred Hospital Seattle – First Hill or 1st Advocate Adult Family Home.
                   <br />• Certificate Issuance: Official WABON Certificates of Completion are issued exclusively by the Program Director upon full audit of all requirements.
                 </p>
               </div>
 
               <div>
-                <p className="font-bold text-[#0F1B34]">4. CRIMINAL BACKGROUND CHECKS &amp; GROUNDS FOR DISMISSAL</p>
+                <p className="font-bold text-[#0F1B34]">4. ADMISSIONS, CLINICAL CLEARANCE &amp; GROUNDS FOR DISMISSAL</p>
                 <p className="mt-1">
-                  Students must clear Washington State Patrol (WSP) and DSHS Secretary's List disqualifying crime background screenings prior to clinical placement. Grounds for immediate dismissal include: academic dishonesty or exam tampering, HIPAA/patient confidentiality violations, unsafe clinical practice, substance impairment, or failure to maintain satisfactory academic progress.
+                  Government-issued photo ID and high school diploma/GED are checked at admission. Background check (WSP and DSHS Secretary's List), TB screening, immunizations, and CPR certification are due before the first clinical shift. Grounds for immediate dismissal include: academic dishonesty or exam tampering, HIPAA/patient confidentiality violations, unsafe clinical practice, substance impairment, or failure to maintain satisfactory academic progress.
                 </p>
               </div>
 
               <div>
-                <p className="font-bold text-[#0F1B34]">5. TUITION SCHEDULE, FEES &amp; CANCELLATION/REFUND POLICY</p>
+                <p className="font-bold text-[#0F1B34]">5. CANCELLATION &amp; REFUND POLICY</p>
                 <p className="mt-1">
                   Under WAC 490-105-130 (Washington Workforce Training Board):
                   <br />• Five-Day Cooling Off: If enrollment is cancelled within 5 business days of signing before classes begin, all tuition and fees paid are fully refunded.

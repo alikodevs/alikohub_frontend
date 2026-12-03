@@ -15,6 +15,7 @@ import {
   Building2,
   GraduationCap,
   ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,20 +25,25 @@ import {
   useHealthGradingQueue,
   isHealthCourse,
 } from "@/hooks/useAcademy";
+import { usePortalMode } from "@/features/auth/hooks/useAuth";
 import { Link } from "react-router-dom";
 import { normalizeStorageUrl } from "@/lib/mediaUrl";
+import { isForbiddenError } from "@/lib/utils";
 
 const InstructorDashboard = () => {
+  const { isAuditor } = usePortalMode();
   const {
     data: stats,
     isLoading: statsLoading,
     isError: statsError,
+    error: statsErrorObj,
     refetch: refetchStats,
   } = useInstructorStats();
   const {
     data: coursesData,
     isLoading: coursesLoading,
     isError: coursesError,
+    error: coursesErrorObj,
     refetch: refetchCourses,
   } = useInstructorCourses({ pageSize: 3 });
   const { data: allInstructorCourses } = useInstructorCourses();
@@ -98,32 +104,62 @@ const InstructorDashboard = () => {
   return (
     <InstructorLayout>
       <div className="w-full max-w-7xl px-6 sm:px-8 lg:px-10 py-6 sm:py-8 space-y-6">
-        {(statsError || coursesError) && (
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-red-50 border border-red-200 rounded-2xl gap-3">
-            <div className="flex items-center gap-3">
-              <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
-              <div>
-                <p className="text-sm font-medium text-red-800">
-                  Failed to load dashboard data
-                </p>
-                <p className="text-xs text-red-600">
-                  Some metrics or course information could not be retrieved from the server.
-                </p>
+        {(statsError || coursesError) && (() => {
+          const isForbidden =
+            isForbiddenError(statsErrorObj) || isForbiddenError(coursesErrorObj);
+          return isForbidden ? (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-amber-50 border border-amber-200 rounded-2xl gap-3">
+              <div className="flex items-center gap-3">
+                <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-amber-900">
+                    {isAuditor
+                      ? "Read-only reviewer view: instructor metrics restricted"
+                      : "Access restricted for your current role"}
+                  </p>
+                  <p className="text-xs text-amber-700">
+                    Your current role does not have permission to view instructor-only dashboard metrics or course management endpoints.
+                  </p>
+                </div>
               </div>
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="gap-2 border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0 rounded-full font-medium"
+              >
+                <Link to={isAuditor ? "/health/reviewer/overview" : "/dashboard"}>
+                  {isAuditor ? "Back to Reviewer Portal" : "Back to Dashboard"}
+                </Link>
+              </Button>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                refetchStats();
-                refetchCourses();
-              }}
-              className="gap-2 border-red-300 text-red-700 hover:bg-red-100 shrink-0 rounded-full font-medium"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Retry
-            </Button>
-          </div>
-        )}
+          ) : (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-red-50 border border-red-200 rounded-2xl gap-3">
+              <div className="flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-red-800">
+                    Failed to load dashboard data
+                  </p>
+                  <p className="text-xs text-red-600">
+                    Some metrics or course information could not be retrieved from the server.
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  refetchStats();
+                  refetchCourses();
+                }}
+                className="gap-2 border-red-300 text-red-700 hover:bg-red-100 shrink-0 rounded-full font-medium"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Retry
+              </Button>
+            </div>
+          );
+        })()}
 
         {/* ── Instructor Console Banner ── */}
         <div

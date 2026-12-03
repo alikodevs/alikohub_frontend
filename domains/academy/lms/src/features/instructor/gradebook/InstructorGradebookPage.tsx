@@ -53,6 +53,9 @@ export const InstructorGradebookPage: React.FC = () => {
   const [selectedCohortId, setSelectedCohortId] = useState<string>("");
   const activeCohortId =
     selectedCohortId || (cohorts.length > 0 ? String(cohorts[0].id) : "");
+  const activeCohort = cohorts.find(
+    (c: any) => String(c.id) === String(activeCohortId),
+  );
 
   // Resolve enrolled student full names across enrollments, admissions, and submissions
   const { studentNameMap } = useCohortStudents(activeCohortId, Boolean(activeCohortId));
@@ -118,17 +121,43 @@ export const InstructorGradebookPage: React.FC = () => {
   const passRate = gradebook?.passRatePercent ?? 0;
   const graduatingCount = gradebook?.graduatingCount ?? 0;
 
+  const isCohortNotStarted = useMemo(() => {
+    if (!activeCohort?.startDate) return false;
+    const start = new Date(activeCohort.startDate);
+    return !Number.isNaN(start.getTime()) && start > new Date();
+  }, [activeCohort?.startDate]);
+
+  const isSummaryNotStarted = (s: any) => {
+    const sum = s?.summary || s;
+    return (
+      sum?.complianceStatus === "NOT_STARTED" ||
+      sum?.paceStatus === "NOT_STARTED" ||
+      sum?.pacingStatus === "NOT_STARTED" ||
+      sum?.pacing?.status === "NOT_STARTED" ||
+      sum?.hasStarted === false ||
+      s?.complianceStatus === "NOT_STARTED" ||
+      s?.paceStatus === "NOT_STARTED"
+    );
+  };
+
   const remediationNeededCount = useMemo(() => {
-    return students.filter((s) => !isStudentPassingTheory(s.summary)).length;
-  }, [students]);
+    if (isCohortNotStarted) return 0;
+    return students.filter(
+      (s) => !isSummaryNotStarted(s) && !isStudentPassingTheory(s.summary),
+    ).length;
+  }, [students, isCohortNotStarted]);
 
   const atRiskCount = useMemo(() => {
+    if (isCohortNotStarted) return 0;
     return students.filter(
       (s) =>
-        s.summary?.pacing?.status === "AT_RISK" ||
-        s.summary?.pacing?.status === "BEHIND_SCHEDULE"
+        !isSummaryNotStarted(s) &&
+        (s.summary?.pacing?.status === "AT_RISK" ||
+          s.summary?.pacing?.status === "BEHIND_SCHEDULE" ||
+          (s as any).paceStatus === "AT_RISK" ||
+          (s as any).paceStatus === "BEHIND_SCHEDULE")
     ).length;
-  }, [students]);
+  }, [students, isCohortNotStarted]);
 
   const handleExportCsv = () => {
     if (!activeCohortId) return;
@@ -336,7 +365,13 @@ export const InstructorGradebookPage: React.FC = () => {
                     .slice(0, 2)
                     .map((n: string) => n[0]?.toUpperCase() || "")
                     .join("") || "S";
-                  const pacing = summary.pacing?.status || "ON_TRACK";
+                  const pacing =
+                    summary.pacing?.status ||
+                    (item as any).paceStatus ||
+                    summary.pacingStatus ||
+                    "ON_TRACK";
+                  const studentNotStarted =
+                    isCohortNotStarted || isSummaryNotStarted(item);
                   const skillsPassed = summary.skillsLab?.passedCount ?? 0;
                   const skillsTotalRequired = summary.skillsLab?.totalRequired ?? 0;
                   const clinicalHours =
@@ -364,32 +399,41 @@ export const InstructorGradebookPage: React.FC = () => {
 
                       {/* Theory % & Letter Grade */}
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              "text-sm font-semibold",
-                              isPassing ? "text-slate-900" : "text-rose-600"
-                            )}
-                          >
-                            {theoryScore}%
-                          </span>
+                        {studentNotStarted ? (
                           <Badge
                             variant="outline"
-                            className={cn(
-                              "text-[10px] font-bold px-1.5 py-0",
-                              isPassing
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : "bg-rose-50 text-rose-700 border-rose-300"
-                            )}
+                            className="text-[10px] font-semibold bg-slate-50 text-slate-600 border-slate-200"
                           >
-                            Grade: {letterGrade}
+                            Not started
                           </Badge>
-                          {!isPassing && (
-                            <Badge className="bg-rose-100 text-rose-800 text-[9px] font-bold border-0">
-                              Remediation
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                "text-sm font-semibold",
+                                isPassing ? "text-slate-900" : "text-rose-600"
+                              )}
+                            >
+                              {theoryScore}%
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-[10px] font-bold px-1.5 py-0",
+                                isPassing
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-rose-50 text-rose-700 border-rose-300"
+                              )}
+                            >
+                              Grade: {letterGrade}
                             </Badge>
-                          )}
-                        </div>
+                            {!isPassing && (
+                              <Badge className="bg-rose-100 text-rose-800 text-[9px] font-bold border-0">
+                                Remediation
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </TableCell>
 
                       {/* Quiz & Exam Avg */}
@@ -448,19 +492,23 @@ export const InstructorGradebookPage: React.FC = () => {
 
                       {/* Pacing Status */}
                       <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-[10px] font-bold",
-                            pacing === "ON_TRACK"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                              : pacing === "AT_RISK"
-                              ? "bg-amber-50 text-amber-700 border-amber-300"
-                              : "bg-rose-50 text-rose-700 border-rose-300"
-                          )}
-                        >
-                          {pacing.replace(/_/g, " ")}
-                        </Badge>
+                        {studentNotStarted ? (
+                          <span className="text-xs text-slate-400">—</span>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px] font-bold",
+                              pacing === "ON_TRACK"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                                : pacing === "AT_RISK"
+                                ? "bg-amber-50 text-amber-700 border-amber-300"
+                                : "bg-rose-50 text-rose-700 border-rose-300"
+                            )}
+                          >
+                            {pacing.replace(/_/g, " ")}
+                          </Badge>
+                        )}
                       </TableCell>
 
                       {/* WABON Compliance Status */}

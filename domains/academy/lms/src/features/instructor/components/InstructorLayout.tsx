@@ -144,11 +144,11 @@ const InstructorLayout = ({ children }: { children: React.ReactNode }) => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => navigate("/dashboard")}
+                onClick={() => navigate("/health/reviewer/overview")}
                 className="gap-2 bg-white text-[#0A65A0] border-[#E2E8F0] hover:bg-[#EAF3F9] hover:border-[#0A65A0]/30 hover:text-[#0A65A0] text-xs font-medium h-9 rounded-lg hidden sm:flex transition-colors"
               >
                 <Repeat className="w-3.5 h-3.5" />
-                Preview Student View
+                Back to Reviewer Portal
               </Button>
             ) : (
               <Button

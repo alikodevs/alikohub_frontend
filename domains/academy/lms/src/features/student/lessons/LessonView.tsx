@@ -272,22 +272,29 @@ const LmsLearn = () => {
   const isOrientationComplete =
     !isHealth ||
     isPrivilegedReviewer ||
-    !cohortId ||
-    Boolean(orientationStatus?.orientationCompleted);
+    (Boolean(cohortId) && Boolean(orientationStatus?.orientationCompleted));
 
   const isAgreementSigned =
     !isHealth ||
     isPrivilegedReviewer ||
-    !cohortId ||
-    Boolean(
-      myAdmissionsApp?.agreementSigned ||
-        myAdmissionsApp?.agreementSignedAt ||
-        myAdmissionsApp?.agreementSignatureUrl ||
-        myAdmissionsApp?.agreementSignature,
-    );
+    (Boolean(cohortId) &&
+      Boolean(
+        myAdmissionsApp?.agreementSigned ||
+          myAdmissionsApp?.agreementSignedAt ||
+          myAdmissionsApp?.agreementSignatureUrl ||
+          myAdmissionsApp?.agreementSignature,
+      ));
+
+  const isAdmissionsApproved =
+    !isHealth ||
+    isPrivilegedReviewer ||
+    (Boolean(cohortId) &&
+      String(myAdmissionsApp?.status || "").toUpperCase() === "APPROVED");
 
   const isUnitOneGateBlocked =
-    isHealth && !isPrivilegedReviewer && (!isOrientationComplete || !isAgreementSigned);
+    isHealth &&
+    !isPrivilegedReviewer &&
+    (!isOrientationComplete || !isAgreementSigned || !isAdmissionsApproved);
 
   const courseProgressData = dashboardData?.find(
     (d: any) => d.courseId === Number(id),
@@ -535,7 +542,6 @@ const LmsLearn = () => {
       if (!isHealth || !ex) return false;
       return (
         ex.type === "MASLOW_PYRAMID" ||
-        /maslow|pyramid|story/i.test(`${ex.title || ""} ${ex.question || ""}`) ||
         Boolean(ex.metadata?.isMaslow) ||
         ex.metadata?.activityType === "MASLOW_PYRAMID"
       );
@@ -728,38 +734,8 @@ const LmsLearn = () => {
     detailedExercises.map((ex: any) => ex?.mySubmission?.updatedAt || ex?.id),
   );
 
-  // Hydrate completed lessons from backend on mount
-  useEffect(() => {
-    if (!course?.id || !orderedModules.length) return;
-    let cancelled = false;
-    (async () => {
-      const completed = new Set<string>();
-      const lessons = orderedModules.flatMap((m: any) => m.lessons || []) || [];
-      await Promise.all(
-        lessons.map(async (lesson: any) => {
-          try {
-            const data = await academyService.checkLessonComplete(
-              course.id,
-              lesson.id,
-            );
-            if (data?.completed || data?.isCompleted || data === true) {
-              completed.add(String(lesson.id));
-            }
-          } catch (_) {}
-        }),
-      );
-      if (!cancelled && completed.size > 0) {
-        setCompletedLessons((prev) => {
-          const next = new Set(prev);
-          completed.forEach((lid) => next.add(lid));
-          return next;
-        });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [course?.id, orderedModules.length]);
+  // Completed lessons are hydrated from single course report endpoint (reportData) below,
+  // avoiding N+1 checkLessonComplete requests on mount.
 
   // Hydrate completed contents & lessons from course report
   useEffect(() => {
@@ -3419,7 +3395,9 @@ const LmsLearn = () => {
                   <span className="h-9 lg:h-10 px-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5" /> Awaiting Faculty (O-1)
                   </span>
-                ) : !isReadOnlyPreview ? (
+                ) : !isReadOnlyPreview &&
+                  !activeOrientationItem &&
+                  !isOrientationModuleLike(currentModule) ? (
                   <Button
                     size="sm"
                     onClick={() => handleMarkContentComplete(activeItem)}

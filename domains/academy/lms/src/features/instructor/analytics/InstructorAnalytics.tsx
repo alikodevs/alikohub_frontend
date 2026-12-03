@@ -1,16 +1,19 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import InstructorLayout from "@/features/instructor/components/InstructorLayout";
-import { BarChart2, TrendingUp, Users, BookOpen, Clock, AlertCircle, RotateCcw, FileCheck2, CalendarCheck, ShieldCheck } from "lucide-react";
+import { BarChart2, TrendingUp, Users, BookOpen, Clock, AlertCircle, RotateCcw, FileCheck2, CalendarCheck, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 import { useInstructorStats } from "@/hooks/useAcademy";
+import { usePortalMode } from "@/features/auth/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SeatTimeAuditTable } from "./SeatTimeAuditTable";
+import { isForbiddenError } from "@/lib/utils";
 
 const InstructorAnalytics = () => {
-  const { data: stats, isLoading, isError, refetch } = useInstructorStats();
+  const { isAuditor } = usePortalMode();
+  const { data: stats, isLoading, isError, error, refetch } = useInstructorStats();
 
   if (isLoading) {
     return (
@@ -34,24 +37,50 @@ const InstructorAnalytics = () => {
   }
 
   if (isError) {
+    const isForbidden = isForbiddenError(error);
     return (
       <InstructorLayout>
         <main className="section-container py-8 md:py-12">
           <div className="flex flex-col items-center justify-center p-8 bg-white border border-slate-200 rounded-2xl text-center max-w-md mx-auto my-12">
-            <AlertCircle className="w-10 h-10 text-red-500 mb-3" />
-            <h3 className="text-base font-bold text-slate-900 mb-1">
-              Failed to load analytics
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              We couldn't retrieve your analytics data. Please try again.
-            </p>
-            <Button
-              onClick={() => refetch()}
-              className="gap-2 font-bold rounded-full px-5"
-              size="sm"
-            >
-              <RotateCcw className="w-4 h-4" /> Retry
-            </Button>
+            {isForbidden ? (
+              <>
+                <ShieldAlert className="w-10 h-10 text-amber-500 mb-3" />
+                <h3 className="text-base font-bold text-slate-900 mb-1">
+                  {isAuditor
+                    ? "Analytics restricted in read-only reviewer mode"
+                    : "Access restricted"}
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Your current role does not have permission to view instructor analytics.
+                </p>
+                <Button
+                  asChild
+                  className="gap-2 font-bold rounded-full px-5"
+                  size="sm"
+                >
+                  <Link to={isAuditor ? "/health/reviewer/overview" : "/dashboard"}>
+                    {isAuditor ? "Back to Reviewer Portal" : "Back to Dashboard"}
+                  </Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <AlertCircle className="w-10 h-10 text-red-500 mb-3" />
+                <h3 className="text-base font-bold text-slate-900 mb-1">
+                  Failed to load analytics
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  We couldn't retrieve your analytics data. Please try again.
+                </p>
+                <Button
+                  onClick={() => refetch()}
+                  className="gap-2 font-bold rounded-full px-5"
+                  size="sm"
+                >
+                  <RotateCcw className="w-4 h-4" /> Retry
+                </Button>
+              </>
+            )}
           </div>
         </main>
       </InstructorLayout>

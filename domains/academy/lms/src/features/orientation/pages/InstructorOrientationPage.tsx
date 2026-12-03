@@ -539,7 +539,7 @@ const InstructorOrientationPage: React.FC = () => {
                 </select>
               </div>
             </div>
-            {selectedCourseId && (
+            {/* {selectedCourseId && (
               <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <p className="text-xs text-slate-500">
                   Manage Module 0 orientation lessons and uploaded study materials in Course Editor. Checklist definitions come from the backend orientation API.
@@ -557,7 +557,7 @@ const InstructorOrientationPage: React.FC = () => {
                   </Link>
                 </Button>
               </div>
-            )}
+            )} */}
           </div>
         )}
 

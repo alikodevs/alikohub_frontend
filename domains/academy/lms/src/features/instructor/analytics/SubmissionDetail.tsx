@@ -26,6 +26,9 @@ import {
 import {
   useInstructorSubmissions,
   useGradeSubmission,
+  useGradeLessonAll,
+  useSubmitLessonFeedback,
+  useResetLessonAttempts,
 } from "@/hooks/useAcademy";
 import { useRubricDetail } from "@/features/rubric/hooks/useRubrics";
 import {
@@ -557,6 +560,9 @@ const SubmissionDetail = () => {
   });
 
   const gradeMutation = useGradeSubmission();
+  const gradeLessonAllMutation = useGradeLessonAll();
+  const submitLessonFeedbackMutation = useSubmitLessonFeedback();
+  const resetLessonAttemptsMutation = useResetLessonAttempts();
   const rawSubmissions = submissionsData?.items ?? [];
 
   // Group submissions by candidate and assessment
@@ -709,14 +715,21 @@ const SubmissionDetail = () => {
     );
   }, [examSessions, group]);
 
-  // Handler for saving a grade
+  // Handler for saving a single question grade
   const handleGradeSubmit = async (
     submissionId: number,
     data: { isCorrect: boolean; score: number; feedback: string }
   ) => {
+    const isMultiQuestion = submissions.length > 1;
     await gradeMutation.mutateAsync({
       submissionId,
-      data,
+      data: isMultiQuestion
+        ? { isCorrect: data.isCorrect, score: data.score }
+        : {
+            isCorrect: data.isCorrect,
+            score: data.score,
+            ...(data.feedback?.trim() ? { feedback: data.feedback.trim() } : {}),
+          },
     });
 
     const updated = submissions.map((s: any) =>
@@ -725,7 +738,7 @@ const SubmissionDetail = () => {
             ...s,
             isCorrect: data.isCorrect,
             score: data.score,
-            feedback: data.feedback,
+            ...(isMultiQuestion ? {} : { feedback: data.feedback }),
             status: "GRADED",
             updatedAt: new Date().toISOString(),
           }
@@ -755,27 +768,73 @@ const SubmissionDetail = () => {
     toast.success("Rubric evaluation applied and grade published.");
   };
 
+  const lessonIdForGroup =
+    submissions[0]?.exercise?.lessonId || submissions[0]?.exercise?.lesson?.id || group?.quizId;
+  const hasPendingQuestions = submissions.some(
+    (s: any) => s.status === "PENDING" || s.status === "PENDING_REVIEW"
+  );
+
   const handleSaveOverallFeedback = async () => {
     const trimmed = overallFeedback.trim();
     if (!trimmed) {
       toast.error("Please enter overall feedback before saving.");
       return;
     }
-    const target = submissions[0];
-    if (!target?.id) {
-      toast.error("No submission record found to persist feedback.");
+    if (!lessonIdForGroup || !group?.userId) {
+      toast.error("Missing lesson or student identifier.");
       return;
     }
     setIsSavingOverall(true);
     try {
-      await handleGradeSubmit(target.id, {
-        isCorrect: Boolean(target.isCorrect),
-        score: Number(target.score ?? 0),
-        feedback: trimmed,
-      });
-      toast.success("Overall assessment feedback saved to student gradebook record.");
+      if (hasPendingQuestions && submissions.length > 1) {
+        await gradeLessonAllMutation.mutateAsync({
+          lessonId: lessonIdForGroup,
+          data: {
+            studentUserId: group.userId,
+            grades: submissions.map((s: any) => ({
+              submissionId: Number(s.id),
+              isCorrect: Boolean(s.isCorrect),
+              score: Number(s.score ?? 0),
+            })),
+            feedback: trimmed,
+          },
+        });
+        setLocalSubmissions(
+          submissions.map((s: any) => ({
+            ...s,
+            feedback: trimmed,
+            status: "GRADED",
+            updatedAt: new Date().toISOString(),
+          }))
+        );
+      } else if (submissions.length === 1 && hasPendingQuestions) {
+        const target = submissions[0];
+        await gradeMutation.mutateAsync({
+          submissionId: target.id,
+          data: {
+            isCorrect: Boolean(target.isCorrect),
+            score: Number(target.score ?? 0),
+            feedback: trimmed,
+          },
+        });
+      } else {
+        await submitLessonFeedbackMutation.mutateAsync({
+          lessonId: lessonIdForGroup,
+          data: {
+            studentUserId: group.userId,
+            feedback: trimmed,
+          },
+        });
+        setLocalSubmissions(
+          submissions.map((s: any) => ({
+            ...s,
+            feedback: trimmed,
+            updatedAt: new Date().toISOString(),
+          }))
+        );
+      }
     } catch {
-      toast.error("Failed to persist overall feedback.");
+      // Handled by mutation toast
     } finally {
       setIsSavingOverall(false);
     }
@@ -1160,10 +1219,31 @@ const SubmissionDetail = () => {
                     </p>
                   </div>
                 </div>
-                <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold py-1 px-3 self-start sm:self-auto">
-                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                  Gradebook Synced
-                </Badge>
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  {lessonIdForGroup && group?.userId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={resetLessonAttemptsMutation.isPending}
+                      onClick={() =>
+                        resetLessonAttemptsMutation.mutate({
+                          lessonId: lessonIdForGroup,
+                          studentUserId: group.userId,
+                        })
+                      }
+                      className="h-8 text-xs font-semibold rounded-xl border-amber-200 text-amber-800 hover:bg-amber-50"
+                    >
+                      {resetLessonAttemptsMutation.isPending
+                        ? "Resetting..."
+                        : "Reset Quiz Attempts"}
+                    </Button>
+                  )}
+                  <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold py-1 px-3">
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                    Gradebook Synced
+                  </Badge>
+                </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">

@@ -324,18 +324,15 @@ export const academyService = {
   submitExercise: async (exerciseId: string | number, answer: any) => {
     const response = await api.post(`/exercises/${exerciseId}/submit`, {
       answer,
-      answers: [{ questionId: "q1", value: answer }],
-      submissionText: typeof answer === "string" ? answer : JSON.stringify(answer),
+      submissionTime: new Date().toISOString(),
     });
     return response.data;
   },
 
   autosaveExercise: async (exerciseId: string | number, answer: any) => {
-    const payload =
-      typeof answer === "string"
-        ? { answer, draftAnswer: answer }
-        : { answer: JSON.stringify(answer), draftAnswer: answer };
-    const response = await api.patch(`/exercises/${exerciseId}/autosave`, payload);
+    const response = await api.patch(`/exercises/${exerciseId}/autosave`, {
+      answer,
+    });
     return response.data;
   },
 
@@ -955,15 +952,59 @@ export const academyService = {
 
     gradeSubmission: async (
       submissionId: string | number,
-      data: { isCorrect?: boolean; score: number; feedback: string; status?: string },
+      data: { isCorrect?: boolean; score: number; feedback?: string | null },
     ) => {
+      const payload: Record<string, any> = {
+        isCorrect: Boolean(data.isCorrect),
+        score: data.score,
+      };
+      if (data.feedback !== undefined) {
+        payload.feedback = data.feedback;
+      }
       const response = await api.post(
         `/exercises/submissions/${submissionId}/grade`,
-        {
-          score: data.score,
-          feedback: data.feedback,
-          status: data.status || "GRADED",
-        },
+        payload,
+      );
+      return response.data;
+    },
+
+    gradeLessonAll: async (
+      lessonId: string | number,
+      data: {
+        studentUserId: string;
+        grades: Array<{ submissionId: number; isCorrect: boolean; score: number }>;
+        feedback?: string;
+      },
+    ) => {
+      const response = await api.post(`/exercises/lesson/${lessonId}/grade-all`, data);
+      return response.data;
+    },
+
+    submitLessonFeedback: async (
+      lessonId: string | number,
+      data: { studentUserId: string; feedback: string },
+    ) => {
+      const response = await api.post(`/exercises/lesson/${lessonId}/feedback`, data);
+      return response.data;
+    },
+
+    resetExerciseAttempts: async (
+      exerciseId: string | number,
+      studentUserId: string,
+    ) => {
+      const response = await api.post(`/exercises/${exerciseId}/reset-attempts`, {
+        studentUserId,
+      });
+      return response.data;
+    },
+
+    resetLessonAttempts: async (
+      lessonId: string | number,
+      studentUserId: string,
+    ) => {
+      const response = await api.post(
+        `/exercises/lesson/${lessonId}/reset-attempts`,
+        { studentUserId },
       );
       return response.data;
     },

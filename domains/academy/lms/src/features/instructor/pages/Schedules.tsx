@@ -63,6 +63,7 @@ const typeColors: Record<string, string> = {
   RECORDING: "bg-[#EAF3F9] text-primary border-[#E2E8F0]",
   Q_AND_A: "bg-amber-100 text-amber-700 border-amber-200",
   OFFICE_HOURS: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  SKILLS_LAB: "bg-teal-100 text-teal-700 border-teal-200",
   WORKSHOP: "bg-[#FFF2E3] text-[#D77510] border-[#D77510]/30",
 };
 
@@ -375,6 +376,7 @@ const InstructorSchedules = () => {
                           required
                         >
                           <option value="WORKSHOP">Workshop</option>
+                          <option value="SKILLS_LAB">Skills lab (in person)</option>
                           <option value="LIVE">Live Session</option>
                           <option value="RECORDING">Recording</option>
                           <option value="Q_AND_A">Q & A / Mentorship</option>

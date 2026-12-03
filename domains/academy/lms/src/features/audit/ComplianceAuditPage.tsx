@@ -44,6 +44,7 @@ import { useExportGradebookCsvMutation } from "@/features/rubric/hooks/useGradeb
 import { useInstructorCohortsList } from "@/features/rubric/hooks/useSeatTime";
 import { usePortalMode } from "@/features/auth/hooks/useAuth";
 import type { ComplianceDossier } from "@/features/rubric/types";
+import { downloadWabonSubmissionPacket } from "@/features/health-portal/utils/wabonSubmissionPacket";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -84,6 +85,20 @@ export const ComplianceAuditPage: React.FC = () => {
     toast.success("Regulatory compliance dossier downloaded");
   };
 
+  const handleDownloadSubmissionPacket = () => {
+    if (!dossier) return;
+    downloadWabonSubmissionPacket(
+      {
+        programName: (dossier as any)?.program?.name || activeCohort?.course?.title,
+        courseTitle: activeCohort?.course?.title,
+        cohortName: activeCohort?.name || `Cohort #${cohortId}`,
+        dossier,
+      },
+      `WABON_Submission_Packet_Course_${courseId}_Cohort_${cohortId}.html`,
+    );
+    toast.success("Consolidated WABON submission packet downloaded");
+  };
+
   if (isFetched && (!hasInstructorAccess || (activeRole === "STUDENT" && !isAuditor))) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -122,9 +137,18 @@ export const ComplianceAuditPage: React.FC = () => {
             <Button
               onClick={handleDownloadDossierJson}
               disabled={!dossier}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold h-10 rounded-xl shadow-xs flex-1 sm:flex-initial"
+              variant="outline"
+              className="bg-white border-slate-200 text-xs font-semibold h-10 rounded-xl flex-1 sm:flex-initial"
             >
               <Download className="w-4 h-4 mr-1.5 shrink-0" /> Download Full Dossier JSON
+            </Button>
+
+            <Button
+              onClick={handleDownloadSubmissionPacket}
+              disabled={!dossier}
+              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold h-10 rounded-xl shadow-xs flex-1 sm:flex-initial"
+            >
+              <FileText className="w-4 h-4 mr-1.5 shrink-0" /> Download Submission Packet
             </Button>
           </div>
         </div>

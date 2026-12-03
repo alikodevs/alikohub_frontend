@@ -67,6 +67,7 @@ import {
   useDeleteReviewerRequest,
 } from "../hooks/useHealthPortal";
 import { healthReviewerService } from "../services/healthReviewerService";
+import { downloadWabonSubmissionPacket } from "../utils/wabonSubmissionPacket";
 import { toast } from "sonner";
 
 type ReviewerTab =
@@ -203,6 +204,37 @@ export const ReviewerPortalPage: React.FC = () => {
       toast.success(`Downloaded ${a.download}`);
     } catch (e: any) {
       toast.error(e?.response?.data?.message || "Failed to export evidence");
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleDownloadSubmissionPacket = async () => {
+    if (!activeCohortId) {
+      toast.error("Select a cohort first");
+      return;
+    }
+    try {
+      setExportingType("packet");
+      const dossierRes = await healthReviewerService.exportEvidence("dossier", activeCohortId);
+      downloadWabonSubmissionPacket(
+        {
+          programName: programProfile?.programName,
+          courseTitle: curriculum?.courseTitle,
+          cohortName: cohorts.find((c: any) => c.id === activeCohortId)?.name || `Cohort #${activeCohortId}`,
+          dossier: dossierRes,
+          overview,
+          programProfile,
+          curriculum,
+          crosswalk: crosswalkData,
+          faculty: facultyData?.instructors || facultyData || [],
+          facilities: facilitiesData?.facilities || facilitiesData || [],
+        },
+        `WABON_Submission_Packet_Cohort_${activeCohortId}.html`,
+      );
+      toast.success("Consolidated WABON submission packet downloaded");
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || "Failed to build submission packet");
     } finally {
       setExportingType(null);
     }
@@ -359,6 +391,18 @@ export const ReviewerPortalPage: React.FC = () => {
             </Badge>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+            <select
+              aria-label="Switch portal view"
+              value="/health/reviewer/overview"
+              onChange={(e) => {
+                if (e.target.value) navigate(e.target.value);
+              }}
+              className="h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 shrink-0"
+            >
+              <option value="/health/reviewer/overview">Reviewer Portal</option>
+              <option value="/instructor">Instructor Portal (Read-Only)</option>
+              <option value="/dashboard">Student Portal (Read-Only)</option>
+            </select>
             {cohorts.length > 0 && (
               <select
                 aria-label="Select cohort"
@@ -925,7 +969,7 @@ export const ReviewerPortalPage: React.FC = () => {
                     <thead><tr className="border-b text-left text-[11px] uppercase text-slate-500"><th className="py-2">Facility</th><th className="py-2">Unit Type</th><th className="py-2">Agreement</th><th className="py-2">Max Ratio</th><th className="py-2">Status</th></tr></thead>
                     <tbody className="divide-y">
                       {(facilitiesData || []).map((f: any) => (
-                        <tr key={f.id}><td className="py-2 font-semibold">{f.name}</td><td className="py-2">{f.unitType}</td><td className="py-2">{f.agreementSigned ? "Signed" : "Pending"}</td><td className="py-2">{f.maxRatio || 10}:1</td><td className="py-2"><Badge variant="outline">{f.status}</Badge></td></tr>
+                        <tr key={f.id}><td className="py-2 font-semibold">{f.name}</td><td className="py-2">{f.unitType}</td><td className="py-2">{f.agreementSigned && Boolean(f.agreementUrl) ? "Signed" : "Pending"}</td><td className="py-2">{f.maxRatio || 10}:1</td><td className="py-2"><Badge variant="outline">{f.status}</Badge></td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -1004,6 +1048,15 @@ export const ReviewerPortalPage: React.FC = () => {
                         </td>
                       </tr>
                     ))}
+                    <tr>
+                      <td className="py-3 font-semibold text-slate-900">Consolidated WABON Submission Packet</td>
+                      <td className="py-3">HTML / Print PDF</td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <Button size="sm" disabled={exportingType === "packet"} onClick={handleDownloadSubmissionPacket} className="h-7 text-xs rounded-lg bg-[#0F2A4A] text-white">
+                          <Download className="w-3.5 h-3.5 mr-1" /> {exportingType === "packet" ? "Building..." : "Download Packet"}
+                        </Button>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </CardContent></Card>

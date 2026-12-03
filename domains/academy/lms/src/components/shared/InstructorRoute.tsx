@@ -21,7 +21,9 @@ const InstructorRoute = () => {
     user?.globalRole === "ADMIN" ||
     user?.academyUser?.role === "INSTRUCTOR" ||
     user?.academyUser?.role === "COMMISSION_AUDITOR" ||
+    user?.academyUser?.role === "WABON_REVIEWER" ||
     user?.academyRole === "COMMISSION_AUDITOR" ||
+    user?.academyRole === "WABON_REVIEWER" ||
     user?.academyRole === "INSTRUCTOR" ||
     instructorStatus === "ACCEPTED" ||
     instructorStatus === "APPROVED" ||
@@ -38,9 +40,12 @@ const InstructorRoute = () => {
   const isActiveInstructor =
     user?.globalRole === "ADMIN" ||
     user?.academyUser?.role === "COMMISSION_AUDITOR" ||
+    user?.academyUser?.role === "WABON_REVIEWER" ||
     user?.academyRole === "COMMISSION_AUDITOR" ||
+    user?.academyRole === "WABON_REVIEWER" ||
     activeRole === "instructor" ||
-    activeRole === "commission_auditor";
+    activeRole === "commission_auditor" ||
+    activeRole === "wabon_reviewer";
 
   if (!isInstructor) {
     return <Navigate to="/instructor/apply" replace />;

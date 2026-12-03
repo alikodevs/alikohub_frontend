@@ -30,7 +30,7 @@ export const AdminFacilitiesTab: React.FC = () => {
     name: "",
     unitType: "Subacute Unit",
     address: "",
-    agreementSigned: true,
+    agreementSigned: false,
     agreementUrl: "",
     agreementExpiresAt: "",
     maxRatio: 10,
@@ -42,7 +42,7 @@ export const AdminFacilitiesTab: React.FC = () => {
       name: "",
       unitType: "Subacute Unit",
       address: "",
-      agreementSigned: true,
+      agreementSigned: false,
       agreementUrl: "",
       agreementExpiresAt: "",
       maxRatio: 10,
@@ -55,7 +55,7 @@ export const AdminFacilitiesTab: React.FC = () => {
       name: String(f.name || ""),
       unitType: String(f.unitType || "Subacute Unit"),
       address: String(f.address || ""),
-      agreementSigned: Boolean(f.agreementSigned ?? true),
+      agreementSigned: Boolean(f.agreementSigned ?? false),
       agreementUrl: String(f.agreementUrl || ""),
       agreementExpiresAt: f.agreementExpiresAt
         ? String(f.agreementExpiresAt).slice(0, 10)
@@ -173,12 +173,12 @@ export const AdminFacilitiesTab: React.FC = () => {
                           <Badge
                             variant="outline"
                             className={
-                              f.agreementSigned
+                              f.agreementSigned && Boolean(f.agreementUrl)
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : "bg-amber-50 text-amber-700 border-amber-200"
                             }
                           >
-                            {f.agreementSigned ? "Signed" : "Pending"}
+                            {f.agreementSigned && Boolean(f.agreementUrl) ? "Signed" : "Pending"}
                           </Badge>
                           {f.agreementUrl && (
                             <a

@@ -32,10 +32,36 @@ const ProtectedRoute = () => {
     (roles.includes("WABON_REVIEWER") || roles.includes("COMMISSION_AUDITOR")) &&
     !roles.includes("ADMIN");
 
+  const reviewerAllowedPrefixes = [
+    "/health/reviewer",
+    "/learn/",
+    "/instructor",
+    "/dashboard",
+    "/courses",
+    "/learning",
+    "/schedules",
+    "/grades",
+    "/announcements",
+    "/certifications",
+    "/rubrics",
+    "/evaluations",
+    "/skills-lab",
+    "/clinical",
+    "/curriculum",
+    "/study-groups",
+    "/support",
+    "/audit",
+  ];
+
+  const isReviewerAllowedPath = reviewerAllowedPrefixes.some((prefix) =>
+    location.pathname.startsWith(prefix),
+  );
+
   if (
     isReviewerOnly &&
-    !location.pathname.startsWith("/health/reviewer") &&
-    !location.pathname.startsWith("/learn/")
+    (!isReviewerAllowedPath ||
+      location.pathname === "/instructor/apply" ||
+      location.pathname === "/instructor/courses/new")
   ) {
     return <Navigate to="/health/reviewer/overview" replace />;
   }

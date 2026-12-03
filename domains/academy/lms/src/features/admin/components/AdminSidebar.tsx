@@ -112,6 +112,11 @@ const sections: { title: string; items: NavItem[] }[] = [
         badge: "NEW",
       },
       {
+        label: "WABON Reviewer Portal",
+        href: "/health/reviewer/overview",
+        icon: <ShieldCheck className="w-5 h-5" />,
+      },
+      {
         label: "Support Tickets",
         href: "/admin/support",
         icon: <LifeBuoy className="w-5 h-5" />,

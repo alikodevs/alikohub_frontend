@@ -119,7 +119,7 @@ const InstructorSidebar = ({
 
   const visibleSections = navSections
     .filter((section) => {
-      if (section.title === "Clinical & Compliance" && !hasHealthCourse) return false;
+      if (section.title === "Clinical & Compliance" && !hasHealthCourse && !isAuditor) return false;
       return true;
     })
     .map((section) => ({

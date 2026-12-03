@@ -72,6 +72,23 @@ const StudentGradesPage: React.FC = () => {
   const exportCsvMutation = useExportGradebookCsvMutation();
 
   const summary = report?.summary;
+  const isCohortNotStarted = useMemo(() => {
+    if (
+      (report as any)?.hasStarted === false ||
+      (summary as any)?.hasStarted === false ||
+      summary?.complianceStatus === "NOT_STARTED" ||
+      (summary as any)?.pacingStatus === "NOT_STARTED" ||
+      summary?.pacing?.status === "NOT_STARTED"
+    ) {
+      return true;
+    }
+    const startRaw = activeEnrollment?.cohort?.startDate;
+    if (startRaw) {
+      const start = new Date(startRaw);
+      if (!Number.isNaN(start.getTime()) && start > new Date()) return true;
+    }
+    return false;
+  }, [activeEnrollment?.cohort?.startDate, report, summary]);
   const isLoading = isEnrollmentsLoading || isReportLoading;
 
   // Grade Chip styling helper with AA contrast (Consistent with Dashboard)
@@ -368,10 +385,12 @@ const StudentGradesPage: React.FC = () => {
                 <div className="mt-3.5 flex items-end justify-between z-10">
                   <div>
                     <span className="text-2xl sm:text-3xl font-heading font-semibold text-white leading-none block">
-                      {summary.overallTheoryPercent}%
+                      {isCohortNotStarted ? "Not started" : `${summary.overallTheoryPercent}%`}
                     </span>
                     <span className="text-xs text-white/80 font-normal mt-1 block">
-                      Across {(report.details?.quizzesCompleted ?? 0) + (report.details?.examsCompleted ?? 0) + (report.details?.discussionsGraded ?? 0)} graded items
+                      {isCohortNotStarted
+                        ? "Cohort has not started yet"
+                        : `Across ${(report.details?.quizzesCompleted ?? 0) + (report.details?.examsCompleted ?? 0) + (report.details?.discussionsGraded ?? 0)} graded items`}
                     </span>
                   </div>
                   {/* Subtle white sparkline */}
@@ -400,10 +419,10 @@ const StudentGradesPage: React.FC = () => {
                 <div className="mt-3.5 flex items-end justify-between z-10">
                   <div>
                     <span className="text-2xl sm:text-3xl font-heading font-semibold text-white leading-none block">
-                      {summary.letterGrade || "B+"}
+                      {isCohortNotStarted ? "Not started" : summary.letterGrade || "—"}
                     </span>
                     <span className="text-xs text-white/80 font-normal mt-1 block truncate">
-                      Quizzes &amp; exams
+                      {isCohortNotStarted ? "No letter grade yet" : "Quizzes & exams"}
                     </span>
                   </div>
                   <svg className="w-14 h-6 text-white/70 opacity-80" viewBox="0 0 56 24" fill="none">

@@ -145,12 +145,25 @@ const InlinePdfViewerInner: React.FC<InlinePdfViewerProps> = ({
         )}
 
         {mode === "iframe" && resolvedUrl && (
-          <iframe
-            src={`${resolvedUrl}#toolbar=0`}
-            title="Course PDF Document"
-            onLoad={handleIframeLoad}
-            className="w-full h-full min-h-[65vh] border-0 bg-white"
-          />
+          <div className="w-full flex flex-col flex-1">
+            <div className="sm:hidden flex items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200">
+              <span className="text-xs text-slate-600">Viewing on mobile?</span>
+              <a
+                href={resolvedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-[#0A65A0] underline"
+              >
+                Open PDF
+              </a>
+            </div>
+            <iframe
+              src={`${resolvedUrl}#toolbar=0`}
+              title="Course PDF Document"
+              onLoad={handleIframeLoad}
+              className="w-full h-full min-h-[65vh] border-0 bg-white flex-1"
+            />
+          </div>
         )}
       </div>
 

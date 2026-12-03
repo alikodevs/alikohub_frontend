@@ -960,6 +960,7 @@ export const useCreateLesson = () => {
       mappedCompetency?: string;
       crosswalkRow?: number;
       isOrientationLesson?: boolean;
+      isWeekOneAttendanceGate?: boolean;
     }) => academyService.instructor.createLesson(data),
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -1067,7 +1068,7 @@ export const useGradeSubmission = () => {
       data,
     }: {
       submissionId: string | number;
-      data: { isCorrect: boolean; score: number; feedback: string };
+      data: { isCorrect: boolean; score: number; feedback?: string | null };
     }) => academyService.instructor.gradeSubmission(submissionId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["course"] });
@@ -1082,6 +1083,106 @@ export const useGradeSubmission = () => {
       toast.error(
         error.response?.data?.message || "Failed to grade submission",
       );
+    },
+  });
+};
+
+export const useGradeLessonAll = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      lessonId,
+      data,
+    }: {
+      lessonId: string | number;
+      data: {
+        studentUserId: string;
+        grades: Array<{ submissionId: number; isCorrect: boolean; score: number }>;
+        feedback?: string;
+      };
+    }) => academyService.instructor.gradeLessonAll(lessonId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["course"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-submissions"] });
+      queryClient.invalidateQueries({
+        queryKey: ["instructor-all-submissions"],
+      });
+      toast.success("All lesson questions graded and feedback saved!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to grade lesson submissions",
+      );
+    },
+  });
+};
+
+export const useSubmitLessonFeedback = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      lessonId,
+      data,
+    }: {
+      lessonId: string | number;
+      data: { studentUserId: string; feedback: string };
+    }) => academyService.instructor.submitLessonFeedback(lessonId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["course"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-submissions"] });
+      queryClient.invalidateQueries({
+        queryKey: ["instructor-all-submissions"],
+      });
+      toast.success("Overall lesson feedback saved!");
+    },
+    onError: (error: any) => {
+      toast.error(
+        error.response?.data?.message || "Failed to save overall feedback",
+      );
+    },
+  });
+};
+
+export const useResetExerciseAttempts = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      exerciseId,
+      studentUserId,
+    }: {
+      exerciseId: string | number;
+      studentUserId: string;
+    }) => academyService.instructor.resetExerciseAttempts(exerciseId, studentUserId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["instructor-submissions"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-all-submissions"] });
+      toast.success("Quiz attempts reset for student.");
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || "Failed to reset quiz attempts");
+    },
+  });
+};
+
+export const useResetLessonAttempts = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      lessonId,
+      studentUserId,
+    }: {
+      lessonId: string | number;
+      studentUserId: string;
+    }) => academyService.instructor.resetLessonAttempts(lessonId, studentUserId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["instructor-submissions"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-all-submissions"] });
+      toast.success("All lesson quiz attempts reset for student.");
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || "Failed to reset lesson attempts");
     },
   });
 };

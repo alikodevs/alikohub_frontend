@@ -290,16 +290,19 @@ const CourseDetails = () => {
                 <span className="inline-flex items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium bg-white text-slate-700 shadow-sm">
                   {hasCohorts ? "Cohort-Based" : "Self-Paced"}
                 </span>
-                <span className="inline-flex items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium bg-white text-slate-700 shadow-sm capitalize">
-                  {course.difficulty} Level
-                </span>
+                {course.level || course.difficulty ? (
+                  <span className="inline-flex items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium bg-white text-slate-700 shadow-sm capitalize">
+                    {course.level || course.difficulty} Level
+                  </span>
+                ) : null}
               </div>
 
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-semibold text-slate-900 leading-tight break-words">
                 {course.title}
               </h1>
               <p className="text-slate-600 text-sm sm:text-base md:text-lg leading-relaxed max-w-2xl font-normal break-words">
-                {course.description ||
+                {course.tagline ||
+                  course.description ||
                   "Master these in-demand skills with our comprehensive, expert-led curriculum designed for career growth."}
               </p>
 
@@ -310,18 +313,27 @@ const CourseDetails = () => {
                     <span className="font-semibold text-slate-900">{Number(course.rating).toFixed(1)}</span>
                   </span>
                 ) : null}
-                <span className="flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-slate-400 shrink-0" />
-                  {(
-                    course.enrollmentCount ||
-                    course.enrolledCount ||
-                    0
-                  ).toLocaleString()}{" "}
-                  students
-                </span>
+                {(() => {
+                  const count =
+                    course.enrolledCount ??
+                    course.enrolledNum ??
+                    course.enrollmentCount ??
+                    course._count?.enrollments ??
+                    0;
+                  return count > 0 ? (
+                    <span className="flex items-center gap-1.5">
+                      <Users className="h-4 w-4 text-slate-400 shrink-0" />
+                      {count.toLocaleString()} students
+                    </span>
+                  ) : null;
+                })()}
                 <span className="flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-slate-400 shrink-0" />
-                  {course.estimatedTime || "8 weeks"}
+                  {course.totalHours
+                    ? `${course.totalHours} hours`
+                    : /^\d+(\.\d+)?$/.test(String(course.estimatedTime || "").trim())
+                      ? `${String(course.estimatedTime).trim()} hours`
+                      : course.estimatedTime || "Self-paced"}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <FileText className="h-4 w-4 text-slate-400 shrink-0" />
@@ -630,7 +642,7 @@ const CourseDetails = () => {
                           Starts{" "}
                           {new Date(cohort.startDate).toLocaleDateString(
                             undefined,
-                            { dateStyle: "long" },
+                            { dateStyle: "long", timeZone: "UTC" },
                           )}
                         </p>
                       </div>
@@ -956,12 +968,12 @@ const CourseDetails = () => {
                         <span>
                           {new Date(cohort.startDate).toLocaleDateString(
                             undefined,
-                            { month: "short", day: "numeric" },
+                            { month: "short", day: "numeric", timeZone: "UTC" },
                           )}{" "}
                           –{" "}
                           {new Date(cohort.endDate).toLocaleDateString(
                             undefined,
-                            { month: "short", day: "numeric", year: "numeric" },
+                            { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" },
                           )}
                         </span>
                       </div>
